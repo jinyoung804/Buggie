@@ -33,5 +33,4 @@
 - Android UsageStatsManager
 - SharedPreferences
 - Figma
-- LottieFiles
 
