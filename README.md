@@ -26,7 +26,7 @@
 
 - Flutter(main)
 - Dart
-- Kotlin
+- Kotlin(bug moving)
 - Android Studio
 - Flutter MethodChannel
 - Android UsageStatsManager
