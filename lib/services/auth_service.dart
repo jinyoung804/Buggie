@@ -1,0 +1,56 @@
+import 'package:firebase_auth/firebase_auth.dart';
+
+class AuthService {
+  final FirebaseAuth _auth = FirebaseAuth.instance;
+
+  // 1. 회원가입 (이메일, 비밀번호, 비밀번호 확인)
+  Future<UserCredential?> signUpWithEmail({
+    required String email,
+    required String password,
+    required String passwordConfirm,
+  }) async {
+    // 1-1. 비밀번호 일치 여부 1차 검증 (앱 내 로직)
+    if (password != passwordConfirm) {
+      throw Exception('비밀번호가 일치하지 않습니다.');
+    }
+
+    // 1-2. Firebase 회원가입 요청
+    try {
+      UserCredential userCredential = await _auth.createUserWithEmailAndPassword(
+        email: email,
+        password: password,
+      );
+      return userCredential;
+    } on FirebaseAuthException catch (e) {
+      // Firebase에서 던져주는 에러 처리 (예: 이미 가입된 이메일, 비밀번호 6자리 미만 등)
+      print('회원가입 실패: ${e.code} - ${e.message}');
+      rethrow;
+    }
+  }
+
+  // 2. 로그인 (이메일, 비밀번호)
+  Future<UserCredential?> signInWithEmail({
+    required String email,
+    required String password,
+  }) async {
+    try {
+      UserCredential userCredential = await _auth.signInWithEmailAndPassword(
+        email: email,
+        password: password,
+      );
+      return userCredential;
+    } on FirebaseAuthException catch (e) {
+      // Firebase에서 던져주는 에러 처리 (예: 잘못된 비밀번호, 존재하지 않는 이메일 등)
+      print('로그인 실패: ${e.code} - ${e.message}');
+      rethrow;
+    }
+  }
+
+  // 3. 로그아웃
+  Future<void> signOut() async {
+    await _auth.signOut();
+  }
+
+  // 4. 현재 로그인된 사용자 정보 확인
+  User? get currentUser => _auth.currentUser;
+}

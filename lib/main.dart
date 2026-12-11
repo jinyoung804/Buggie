@@ -1,12 +1,25 @@
 import 'package:flutter/material.dart';
+import 'package:firebase_auth/firebase_auth.dart'; // 추가됨
 
 import 'fruit_repository.dart'; // 데이터 저장 파일 불러오기
 import 'screens/login_screen.dart';
 import 'screens/time_screen.dart';
 import 'screens/select_fruit_screen.dart';
+import 'screens/quest_inventory_screen.dart';
 
+import 'package:firebase_core/firebase_core.dart';
+import 'firebase_options.dart';
 
-void main() {
+void main() async {
+  // 1. 비동기 작업(Firebase 초기화) 전 플러터 바인딩 초기화
+  WidgetsFlutterBinding.ensureInitialized();
+
+  // 2. Firebase 연결 완료할 때까지 대기
+  await Firebase.initializeApp(
+    options: DefaultFirebaseOptions.currentPlatform,
+  );
+
+  // 3. 기존대로 앱 실행
   runApp(const BuggieApp());
 }
 
@@ -15,9 +28,26 @@ class BuggieApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return const MaterialApp(
+    return MaterialApp(
       debugShowCheckedModeBanner: false,
-      home: SelectFruitScreen(),
+      home: StreamBuilder<User?>(
+        stream: FirebaseAuth.instance.authStateChanges(),
+        builder: (context, snapshot) {
+          // 1. 자동 로그인 여부(토큰) 확인 중일 때 로딩 화면 표시
+          if (snapshot.connectionState == ConnectionState.waiting) {
+            return const Scaffold(
+              body: Center(child: CircularProgressIndicator()),
+            );
+          }
+          // 2. 로그인된 상태라면 과일 선택 화면으로 자동 이동
+          // (타이머 화면으로 바로 가길 원하시면 SelectFruitScreen()을 TimeScreen()으로 바꾸세요)
+          if (snapshot.hasData) {
+            return const SelectFruitScreen();
+          }
+          // 3. 비로그인 상태라면 시작(로그인) 화면으로 이동
+          return const LoginScreen();
+        },
+      ),
     );
   }
 }
