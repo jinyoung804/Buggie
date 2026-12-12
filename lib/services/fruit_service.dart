@@ -197,6 +197,48 @@ class FirebaseService {
     }
   }
 
+  /// 6-1. 현재 과일 상태 및 손상 진행률만 조회 (데이터 없으면 'healthy', 0.0 기본값 반환)
+  Future getFruitState() async {
+    try {
+      final docRef = _currentFruitDoc();
+      if (docRef == null) {
+        return {'fruitState': 'healthy', 'damageProgress': 0.0};
+      }
+
+      final snapshot = await docRef.get();
+      if (!snapshot.exists) {
+        return {'fruitState': 'healthy', 'damageProgress': 0.0};
+      }
+
+      final data = snapshot.data() as Map?;
+      return {
+        'fruitState': data?['fruitState'] ?? 'healthy',
+        'damageProgress': (data?['damageProgress'] ?? 0.0).toDouble(),
+      };
+    } catch (e) {
+      debugPrint('[FirebaseService] getFruitState 오류: $e');
+      return {'fruitState': 'healthy', 'damageProgress': 0.0};
+    }
+  }
+
+  /// 6-2. 타이머 종료 상태 저장 (완료 또는 시간 초과 종료 시)
+  Future stopTimer() async {
+    try {
+      final docRef = _currentFruitDoc();
+      if (docRef == null) return false;
+
+      await docRef.set({
+        'isTimerRunning': false,
+        'pausedAt': null,
+        'updatedAt': FieldValue.serverTimestamp(),
+      }, SetOptions(merge: true));
+      return true;
+    } catch (e) {
+      debugPrint('[FirebaseService] stopTimer 오류: $e');
+      return false;
+    }
+  }
+
   /// 7. 과일 및 타이머 데이터 초기화
   Future resetFruitData() async {
     try {
@@ -226,16 +268,5 @@ class FirebaseService {
       return Stream.value(null);
     }
     return docRef.snapshots().map((snapshot) => snapshot.data());
-  }
-
-  /// 9. 로그아웃
-  Future logout() async {
-    try {
-      await _auth.signOut();
-      return true;
-    } catch (e) {
-      debugPrint('[FirebaseService] logout 오류: $e');
-      return false;
-    }
   }
 }

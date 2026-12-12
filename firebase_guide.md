@@ -1,6 +1,9 @@
-# BUGGIE Firebase 백엔드 및 DB 명세서
+# BUGGIE Firebase 서비스 및 DB 명세서 (`FIREBASE_SERVICE_GUIDE.md`)
 
-화면(UI) 및 타이머 로직에서 Firebase Auth 및 Cloud Firestore를 연동할 수 있도록 `lib/services/firebase_service.dart`에 모든 기능을 통합해 두었습니다.
+화면(UI) 및 타이머 로직에서 Firebase 기능을 역할별로 깔끔하게 호출할 수 있도록 두 개의 서비스 파일로 분리해 두었습니다.
+
+- **`lib/services/auth_service.dart` (`AuthService`)**: 회원가입, 로그인, 로그아웃, 현재 사용자 정보 및 UID 조회
+- **`lib/services/firebase_service.dart` (`FirebaseService`)**: 과일 선택, 타이머 제어, 과일 상태 및 손상 진행률 저장/조회
 
 ---
 
@@ -32,9 +35,23 @@
 
 ---
 
-## 2. 각 함수의 입력값과 반환값 정리 (`FirebaseService`)
+## 2. 서비스별 함수 입력값과 반환값 정리
 
-화면 파일 상단에 아래 두 줄을 선언한 뒤 사용합니다.
+### ① 인증 및 회원 관리: `AuthService`
+
+    import 'package:buggie/services/auth_service.dart';
+
+    final AuthService _authService = AuthService();
+
+| 함수 / 속성명 | 입력값 (파라미터) | 반환값 (Return) | 용도 및 설명 |
+| :--- | :--- | :--- | :--- |
+| `signUpWithEmail()` | `email` (`String`, 필수)<br>`password` (`String`, 필수)<br>`passwordConfirm` (`String`, 필수) | `Future` (`UserCredential?`) | 이메일 회원가입 및 비밀번호 일치 여부 1차 검증 |
+| `signInWithEmail()` | `email` (`String`, 필수)<br>`password` (`String`, 필수) | `Future` (`UserCredential?`) | 이메일/비밀번호 로그인 |
+| `currentUser` | 없음 (getter) | `User?` | 현재 로그인된 Firebase `User` 객체 반환 |
+| `getCurrentUserUid()` | 없음 | `String?` | 현재 로그인한 사용자의 UID 반환 (비로그인 시 `null`) |
+| `logout()` | 없음 | `Future` (`bool`) | 로그아웃 실행 (성공 시 `true`, 실패 시 `false` 반환) |
+
+### ② 과일 및 타이머 데이터 관리: `FirebaseService`
 
     import 'package:buggie/services/firebase_service.dart';
 
@@ -42,17 +59,17 @@
 
 | 함수명 | 입력값 (파라미터) | 반환값 (Return) | 용도 및 설명 |
 | :--- | :--- | :--- | :--- |
-| `getCurrentUserUid()` | 없음 | `String?` | 현재 로그인한 사용자의 UID 반환 (비로그인 시 `null`) |
 | `saveSelectedFruit()` | `fruitId` (`String`, 필수)<br>`limitMinutes` (`int`, 기본값 `60`) | `Future` (`bool`) | 새 과일 선택 시 저장 (`fruitState`는 `'healthy'`, `damageProgress`는 `0.0`으로 자동 초기화) |
 | `getCurrentFruit()` | 없음 | `Future` (`Map?`) | 현재 저장된 과일 및 타이머 전체 데이터 조회 (데이터가 없으면 `null`) |
 | `getTimerData()` | 없음 | `Future` (`Map?`) | 타이머 관련 데이터(`limitMinutes`, `startTime`, `pausedAt`, `totalPausedSeconds`, `isTimerRunning`)만 조회 |
 | `saveTimerStart()` | `fruitId` (`String?`, 선택)<br>`limitMinutes` (`int?`, 선택) | `Future` (`bool`) | 타이머 시작 시각(`startTime`)을 서버 시간으로 기록하고 `isTimerRunning = true` 설정 |
 | `pauseTimer()` | 없음 | `Future` (`bool`) | 타이머 일시정지 시점(`pausedAt`) 기록 및 `isTimerRunning = false` 설정 |
 | `resumeTimer()` | 없음 | `Future` (`bool`) | 일시정지되어 있던 시간을 `totalPausedSeconds`에 누적하고 타이머 재개 |
+| `stopTimer()` | 없음 | `Future` (`bool`) | 타이머 종료 시 `isTimerRunning = false` 및 `pausedAt = null` 저장 |
 | `updateFruitState()` | `fruitState` (`String`, 필수)<br>`damageProgress` (`double`, 필수) | `Future` (`bool`) | 과일 상태(`'healthy'`/`'eating'`/`'damaged'`) 및 손상 진행률(`0.0` ~ `1.0`) 업데이트 |
+| `getFruitState()` | 없음 | `Future` (`Map`) | 현재 과일 상태(`fruitState`)와 손상 진행률(`damageProgress`)만 조회 (없으면 `'healthy'`, `0.0` 반환) |
 | `resetFruitData()` | 없음 | `Future` (`bool`) | 타이머 기록 초기화 및 과일 상태를 `'healthy'`, 진행률 `0.0`으로 리셋 |
 | `watchCurrentFruit()` | 없음 | `Stream` | Firestore 문서가 변경될 때마다 실시간으로 최신 데이터를 전달하는 스트림 |
-| `logout()` | 없음 | `Future` (`bool`) | 로그아웃 실행 (성공 시 `true`, 실패 시 `false` 반환) |
 
 ---
 
@@ -83,7 +100,12 @@
       int totalPausedSeconds = timerData['totalPausedSeconds'] ?? 0;
     }
 
-### ③ 타이머 제어: 시작 / 일시정지 / 재개
+    // 3) 과일 상태 및 손상률만 별도 조회 (데이터 없으면 'healthy', 0.0 반환)
+    final stateData = await _firebaseService.getFruitState();
+    String currentState = stateData['fruitState'];
+    double damage = stateData['damageProgress'];
+
+### ③ 타이머 제어: 시작 / 일시정지 / 재개 / 종료
 
     // 타이머 시작
     await _firebaseService.saveTimerStart(
@@ -97,6 +119,9 @@
     // 타이머 재개
     await _firebaseService.resumeTimer();
 
+    // 타이머 완료 또는 시간 초과 종료
+    await _firebaseService.stopTimer();
+
 ### ④ 제한 시간 초과 시: 과일 상태 및 손상 진행률 업데이트
 
     // fruitState 단계: 'healthy'(건강) -> 'eating'(먹히는 중) -> 'damaged'(손상됨)
@@ -109,9 +134,9 @@
 
     await _firebaseService.resetFruitData();
 
-### ⑥ 로그아웃 버튼 클릭 시
+### ⑥ 로그아웃 버튼 클릭 시 (`AuthService` 사용)
 
-    bool isLoggedOut = await _firebaseService.logout();
+    bool isLoggedOut = await _authService.logout();
     if (isLoggedOut) {
       // 로그아웃 성공 (main.dart의 StreamBuilder가 감지하여 자동으로 LoginScreen으로 이동)
     }

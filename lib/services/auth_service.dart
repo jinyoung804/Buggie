@@ -48,4 +48,18 @@ class AuthService {
 
   // 4. 현재 로그인된 사용자 정보 확인
   User? get currentUser => _auth.currentUser;
+
+  // 5. 현재 로그인된 사용자 UID 반환
+  String? getCurrentUserUid() => _auth.currentUser?.uid;
+
+  // 6. 로그아웃
+  Future<bool> logout() async {
+    try {
+      await _auth.signOut();
+      return true;
+    } catch (e) {
+      print('로그아웃 실패: $e');
+      return false;
+    }
+  }
 }
