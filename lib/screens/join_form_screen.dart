@@ -34,9 +34,28 @@ class _JoinFormScreenState extends State<JoinFormScreen> {
       final uid = credential.user!.uid;
       await FirebaseFirestore.instance.collection('users').doc(uid).set({
         'email': _emailController.text.trim(),
-        'selectedFruit': 'apple', // 기본 과일
-        'pollutionRate': 0,       // 초기 오염도
+        'selectedFruit': 'apple', // 기존 호환용 유지
+        'pollutionRate': 0,       // 기존 호환용 유지
         'createdAt': FieldValue.serverTimestamp(),
+        'updatedAt': FieldValue.serverTimestamp(), // 추가됨
+      }).timeout(const Duration(seconds: 10));
+
+      // 3. 회원별 현재 과일 데이터(users/{uid}/fruitData/current) 초기 구조 생성
+      await FirebaseFirestore.instance
+          .collection('users')
+          .doc(uid)
+          .collection('fruitData')
+          .doc('current')
+          .set({
+        'fruitId': 'blueberry',
+        'limitMinutes': 60,
+        'startTime': null,
+        'pausedAt': null,
+        'totalPausedSeconds': 0,
+        'isTimerRunning': false,
+        'fruitState': 'healthy',
+        'damageProgress': 0.0,
+        'updatedAt': FieldValue.serverTimestamp(),
       }).timeout(const Duration(seconds: 10));
 
       if (mounted) Navigator.popUntil(context, (route) => route.isFirst);

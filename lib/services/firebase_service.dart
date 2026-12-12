@@ -1,0 +1,241 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:flutter/foundation.dart';
+
+class FirebaseService {
+  final FirebaseAuth _auth = FirebaseAuth.instance;
+  final FirebaseFirestore _firestore = FirebaseFirestore.instance;
+
+  /// 현재 로그인한 사용자 UID 반환
+  String? getCurrentUserUid() {
+    return _auth.currentUser?.uid;
+  }
+
+  /// 현재 사용자의 과일/타이머 문서 참조 (users/{uid}/fruitData/current)
+  DocumentReference? _currentFruitDoc() {
+    final uid = getCurrentUserUid();
+    if (uid == null) return null;
+    return _firestore
+        .collection('users')
+        .doc(uid)
+        .collection('fruitData')
+        .doc('current');
+  }
+
+  /// 1. 선택한 과일 저장
+  Future saveSelectedFruit({
+    required String fruitId,
+    int limitMinutes = 60,
+  }) async {
+    try {
+      final docRef = _currentFruitDoc();
+      if (docRef == null) return false;
+
+      await docRef.set({
+        'fruitId': fruitId,
+        'limitMinutes': limitMinutes,
+        'startTime': null,
+        'pausedAt': null,
+        'totalPausedSeconds': 0,
+        'isTimerRunning': false,
+        'fruitState': 'healthy',
+        'damageProgress': 0.0,
+        'updatedAt': FieldValue.serverTimestamp(),
+      });
+      return true;
+    } catch (e) {
+      debugPrint('[FirebaseService] saveSelectedFruit 오류: $e');
+      return false;
+    }
+  }
+
+  /// 2. 현재 과일 및 타이머 전체 상태 조회
+  Future getCurrentFruit() async {
+    try {
+      final docRef = _currentFruitDoc();
+      if (docRef == null) return null;
+
+      final snapshot = await docRef.get();
+      if (!snapshot.exists) return null;
+      return snapshot.data();
+    } catch (e) {
+      debugPrint('[FirebaseService] getCurrentFruit 오류: $e');
+      return null;
+    }
+  }
+
+  Future getTimerData() async {
+    try {
+      final docRef = _currentFruitDoc();
+      if (docRef == null) return null;
+
+      final snapshot = await docRef.get();
+      if (!snapshot.exists) return null;
+
+      final data = snapshot.data() as Map?;
+      if (data == null) return null;
+
+      return {
+        'limitMinutes': data['limitMinutes'] ?? 60,
+        'startTime': data['startTime'],
+        'pausedAt': data['pausedAt'],
+        'totalPausedSeconds': data['totalPausedSeconds'] ?? 0,
+        'isTimerRunning': data['isTimerRunning'] ?? false,
+      };
+    } catch (e) {
+      debugPrint('[FirebaseService] getTimerData 오류: $e');
+      return null;
+    }
+  }
+
+  /// 3. 타이머 시작 시간 저장
+  Future saveTimerStart({
+    String? fruitId,
+    int? limitMinutes,
+  }) async {
+    try {
+      final docRef = _currentFruitDoc();
+      if (docRef == null) return false;
+
+      final Map data = {
+        'startTime': FieldValue.serverTimestamp(),
+        'pausedAt': null,
+        'totalPausedSeconds': 0,
+        'isTimerRunning': true,
+        'fruitState': 'healthy',
+        'damageProgress': 0.0,
+        'updatedAt': FieldValue.serverTimestamp(),
+      };
+
+      if (fruitId != null) data['fruitId'] = fruitId;
+      if (limitMinutes != null) data['limitMinutes'] = limitMinutes;
+
+      await docRef.set(data, SetOptions(merge: true));
+      return true;
+    } catch (e) {
+      debugPrint('[FirebaseService] saveTimerStart 오류: $e');
+      return false;
+    }
+  }
+
+  /// 4. 타이머 일시정지
+  Future pauseTimer() async {
+    try {
+      final docRef = _currentFruitDoc();
+      if (docRef == null) return false;
+
+      final snapshot = await docRef.get();
+      final currentData = snapshot.data() as Map?;
+      if (currentData == null || currentData['isTimerRunning'] != true) {
+        return false;
+      }
+
+      await docRef.set({
+        'pausedAt': FieldValue.serverTimestamp(),
+        'isTimerRunning': false,
+        'updatedAt': FieldValue.serverTimestamp(),
+      }, SetOptions(merge: true));
+      return true;
+    } catch (e) {
+      debugPrint('[FirebaseService] pauseTimer 오류: $e');
+      return false;
+    }
+  }
+
+  /// 5. 타이머 재개
+  Future resumeTimer() async {
+    try {
+      final docRef = _currentFruitDoc();
+      if (docRef == null) return false;
+
+      final snapshot = await docRef.get();
+      final currentData = snapshot.data() as Map?;
+      if (currentData == null) return false;
+
+      int additionalPausedSeconds = 0;
+      final pausedAt = currentData['pausedAt'];
+      if (pausedAt is Timestamp) {
+        final diff = DateTime.now().difference(pausedAt.toDate()).inSeconds;
+        additionalPausedSeconds = diff > 0 ? diff : 0;
+      }
+
+      final prevTotal = (currentData['totalPausedSeconds'] as num?)?.toInt() ?? 0;
+
+      await docRef.set({
+        'pausedAt': null,
+        'totalPausedSeconds': prevTotal + additionalPausedSeconds,
+        'isTimerRunning': true,
+        'updatedAt': FieldValue.serverTimestamp(),
+      }, SetOptions(merge: true));
+      return true;
+    } catch (e) {
+      debugPrint('[FirebaseService] resumeTimer 오류: $e');
+      return false;
+    }
+  }
+
+  /// 6. 현재 과일 상태 및 손상 진행률 저장
+  Future updateFruitState({
+    required String fruitState,
+    required double damageProgress,
+  }) async {
+    try {
+      final docRef = _currentFruitDoc();
+      if (docRef == null) return false;
+
+      final clampedProgress = damageProgress.clamp(0.0, 1.0).toDouble();
+
+      await docRef.set({
+        'fruitState': fruitState,
+        'damageProgress': clampedProgress,
+        'updatedAt': FieldValue.serverTimestamp(),
+      }, SetOptions(merge: true));
+      return true;
+    } catch (e) {
+      debugPrint('[FirebaseService] updateFruitState 오류: $e');
+      return false;
+    }
+  }
+
+  /// 7. 과일 및 타이머 데이터 초기화
+  Future resetFruitData() async {
+    try {
+      final docRef = _currentFruitDoc();
+      if (docRef == null) return false;
+
+      await docRef.set({
+        'startTime': null,
+        'pausedAt': null,
+        'totalPausedSeconds': 0,
+        'isTimerRunning': false,
+        'fruitState': 'healthy',
+        'damageProgress': 0.0,
+        'updatedAt': FieldValue.serverTimestamp(),
+      }, SetOptions(merge: true));
+      return true;
+    } catch (e) {
+      debugPrint('[FirebaseService] resetFruitData 오류: $e');
+      return false;
+    }
+  }
+
+  /// 8. 실시간 과일 상태 스트림 구독
+  Stream watchCurrentFruit() {
+    final docRef = _currentFruitDoc();
+    if (docRef == null) {
+      return Stream.value(null);
+    }
+    return docRef.snapshots().map((snapshot) => snapshot.data());
+  }
+
+  /// 9. 로그아웃
+  Future logout() async {
+    try {
+      await _auth.signOut();
+      return true;
+    } catch (e) {
+      debugPrint('[FirebaseService] logout 오류: $e');
+      return false;
+    }
+  }
+}

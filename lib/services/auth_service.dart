@@ -46,11 +46,6 @@ class AuthService {
     }
   }
 
-  // 3. 로그아웃
-  Future<void> signOut() async {
-    await _auth.signOut();
-  }
-
   // 4. 현재 로그인된 사용자 정보 확인
   User? get currentUser => _auth.currentUser;
 }
