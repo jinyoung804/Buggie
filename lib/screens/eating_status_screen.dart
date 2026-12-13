@@ -1,12 +1,14 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:buggie/widgets/character_animation.dart';
+
 import '../models/fruit.dart';
+import '../fruits/eating_fruit.dart';
 
 class EatingStatusScreen extends StatelessWidget {
   final Fruit fruit;
 
-  // 예린이가 계산한 오염도를 전달받을 변수
+  // 오염도 전달받기
   final int pollution;
 
   const EatingStatusScreen({
@@ -22,13 +24,20 @@ class EatingStatusScreen extends StatelessWidget {
     final double targetPollution =
     pollution.clamp(0, 100).toDouble();
 
+    // 블루베리 여부 확인
+    final isBlueberry = fruit.id == 'blueberry';
+
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: const SystemUiOverlayStyle(
         statusBarColor: Color(0xFF29AEEF),
         statusBarIconBrightness: Brightness.dark,
+        statusBarBrightness: Brightness.light,
+
         systemNavigationBarColor: Color(0xFFFFE39A),
-        systemNavigationBarDividerColor: Color(0xFFFFE39A),
-        systemNavigationBarIconBrightness: Brightness.dark,
+        systemNavigationBarDividerColor:
+        Color(0xFFFFE39A),
+        systemNavigationBarIconBrightness:
+        Brightness.dark,
         systemNavigationBarContrastEnforced: false,
       ),
       child: Scaffold(
@@ -40,7 +49,10 @@ class EatingStatusScreen extends StatelessWidget {
               final w = constraints.maxWidth;
               final h = constraints.maxHeight;
 
-              // 일반 이미지 및 애니메이션 배치
+              // =========================
+              // 이미지 및 애니메이션 배치
+              // =========================
+
               Widget image(
                   String name,
                   double x,
@@ -54,10 +66,8 @@ class EatingStatusScreen extends StatelessWidget {
                   filterQuality: FilterQuality.high,
                 );
 
-                // 이미지 이름에 따라 애니메이션 적용
                 switch (name) {
-
-                // 사과 위 애벌레
+                // 과일 위 애벌레
                   case 'eating_bug1':
                     imageWidget = CharacterAnimation(
                       type: MotionType.eatingBug,
@@ -94,60 +104,32 @@ class EatingStatusScreen extends StatelessWidget {
                 );
               }
 
-              // 오염도에 따라 갉아 먹힌 자국이 커지는 함수
-              Widget buildBite({
-                required String imageName,
-                required double x,
-                required double y,
-                required double size,
-                required double start,
-                required double end,
-                required double currentPollution,
-                double angle = 0,
-              }) {
-                final double progress =
-                ((currentPollution - start) / (end - start))
-                    .clamp(0.0, 1.0)
-                    .toDouble();
-
-                final double scale =
-                Curves.easeInOut.transform(progress);
-
-                return Positioned(
-                  left: w * (x - size / 2) / 402,
-                  top: h * (y - size / 2) / 850,
-                  width: w * size / 402,
-                  height: h * size / 850,
-                  child: Transform.rotate(
-                    angle: angle,
-                    child: Transform.scale(
-                      scale: scale,
-                      child: Image.asset(
-                        '$path/$imageName.png',
-                        fit: BoxFit.contain,
-                        filterQuality: FilterQuality.high,
-                      ),
-                    ),
-                  ),
-                );
-              }
-
+              // =========================
               // 오염도 변화 애니메이션
+              // =========================
+
               return TweenAnimationBuilder<double>(
                 tween: Tween<double>(
                   begin: targetPollution,
                   end: targetPollution,
                 ),
-                duration: const Duration(milliseconds: 500),
+                duration: const Duration(
+                  milliseconds: 500,
+                ),
                 curve: Curves.linear,
-                builder: (context, currentPollution, child) {
-                  final progress = currentPollution / 100;
+                builder: (
+                    context,
+                    currentPollution,
+                    child,
+                    ) {
+                  final progress =
+                      currentPollution / 100;
 
                   return Stack(
                     clipBehavior: Clip.hardEdge,
                     children: [
                       // =========================
-                      // 1. 배경
+                      // 1. 하늘 배경
                       // =========================
 
                       const Positioned.fill(
@@ -171,121 +153,92 @@ class EatingStatusScreen extends StatelessWidget {
                       // 2. 구름
                       // =========================
 
+                      // 왼쪽 큰 구름
                       image(
                         'eating_left_big_cloud',
-                        -10, 185, 138, 77,
+                        -10,
+                        185,
+                        138,
+                        77,
                       ),
 
+                      // 왼쪽 작은 구름
                       image(
                         'eating_left_small_cloud',
-                        90, 150, 80, 43,
+                        90,
+                        150,
+                        80,
+                        43,
                       ),
 
+                      // 오른쪽 큰 구름
                       image(
                         'eating_right_cloud',
-                        290, 145, 130, 77,
+                        290,
+                        145,
+                        130,
+                        77,
                       ),
 
+                      // 오른쪽 작은 구름
                       image(
                         'eating_right_small_cloud',
-                        250, 252, 110, 60,
+                        250,
+                        252,
+                        110,
+                        60,
                       ),
 
                       // =========================
-                      // 3. 사과
+                      // 3. 선택한 과일
+                      // 갉아 먹힌 자국 포함
                       // =========================
 
-                      image(
-                        'eating_apple',
-                        22, 235, 346, 375,
-                      ),
-
-                      // =========================
-                      // 4. 갉아 먹히는 효과
-                      // =========================
-
-                      // 첫 번째 자국 : 왼쪽 위
-                      buildBite(
-                        imageName: 'eating_bite1',
-                        x: 102.5,
-                        y: 377.5,
-                        size: 105,
-                        start: 26,
-                        end: 40,
-                        currentPollution: currentPollution,
-                      ),
-
-                      // 두 번째 자국 : 오른쪽
-                      buildBite(
-                        imageName: 'eating_bite2',
-                        x: 306,
-                        y: 431,
-                        size: 82,
-                        start: 51,
-                        end: 65,
-                        currentPollution: currentPollution,
-                      ),
-
-                      // 세 번째 자국 : 왼쪽 아래
-                      buildBite(
-                        imageName: 'eating_bite2',
-                        x: 100,
-                        y: 475,
-                        size: 95,
-                        start: 60,
-                        end: 95,
-                        angle: 0.4,
-                        currentPollution: currentPollution,
-                      ),
-
-                      // 네 번째 자국 : 오른쪽 위
-                      buildBite(
-                        imageName: 'eating_bite1',
-                        x: 255,
-                        y: 340,
-                        size: 75,
-                        start: 73,
-                        end: 98,
-                        angle: -0.5,
-                        currentPollution: currentPollution,
-                      ),
-
-                      // 다섯 번째 자국 : 중앙 왼쪽
-                      buildBite(
-                        imageName: 'eating_bite1',
-                        x: 145,
-                        y: 425,
-                        size: 65,
-                        start: 86,
-                        end: 100,
-                        angle: 0.8,
-                        currentPollution: currentPollution,
+                      Positioned.fill(
+                        child: EatingFruit(
+                          fruit: fruit,
+                          pollution: currentPollution,
+                        ),
                       ),
 
                       // =========================
-                      // 5. 사다리 및 애벌레
+                      // 4. 사다리
                       // =========================
 
-                      // 사다리
                       image(
                         'eating_ladder',
-                        215, 490, 110, 220,
-                      ),
-
-                      // 사과 위 애벌레
-                      image(
-                        'eating_bug1',
-                        150, 355, 165, 195,
-                      ),
-
-                      // 바닥 애벌레
-                      image(
-                        'eating_bug2',
-                        -5, 555, 230, 180,
+                        isBlueberry ? 225 : 215,
+                        isBlueberry ? 495 : 490,
+                        isBlueberry ? 88 : 110,
+                        isBlueberry ? 176 : 220,
                       ),
 
                       // =========================
-                      // 6. 잔디 및 바닥
+                      // 5. 과일 위 애벌레
+                      // =========================
+
+                      image(
+                        'eating_bug1',
+                        isBlueberry ? 170 : 150,
+                        isBlueberry ? 370 : 355,
+                        isBlueberry ? 124 : 165,
+                        isBlueberry ? 146 : 195,
+                      ),
+
+                      // =========================
+                      // 6. 바닥 애벌레
+                      // =========================
+
+                      image(
+                        'eating_bug2',
+                        isBlueberry ? 10 : -5,
+                        isBlueberry ? 575 : 555,
+                        isBlueberry ? 173 : 230,
+                        isBlueberry ? 135 : 180,
+                      ),
+
+                      // =========================
+                      // 7. 아래쪽 잔디
                       // =========================
 
                       Positioned(
@@ -296,8 +249,14 @@ class EatingStatusScreen extends StatelessWidget {
                         child: Image.asset(
                           '$path/healthy_grass.png',
                           fit: BoxFit.fill,
+                          filterQuality:
+                          FilterQuality.high,
                         ),
                       ),
+
+                      // =========================
+                      // 8. 노란색 바닥
+                      // =========================
 
                       Positioned(
                         left: 0,
@@ -310,7 +269,7 @@ class EatingStatusScreen extends StatelessWidget {
                       ),
 
                       // =========================
-                      // 7. 상단 헤더
+                      // 9. 상단 파란색 헤더
                       // =========================
 
                       Positioned(
@@ -319,9 +278,12 @@ class EatingStatusScreen extends StatelessWidget {
                         right: 0,
                         height: h * 0.08,
                         child: Container(
-                          color: const Color(0xFF29AEEF),
+                          color: const Color(
+                            0xFF29AEEF,
+                          ),
                           child: Stack(
                             children: [
+                              // BUGGIE 로고
                               Center(
                                 child: Image.asset(
                                   '$path/buggie.png',
@@ -330,6 +292,7 @@ class EatingStatusScreen extends StatelessWidget {
                                 ),
                               ),
 
+                              // 메뉴 버튼
                               Positioned(
                                 right: 17,
                                 top: 0,
@@ -346,7 +309,7 @@ class EatingStatusScreen extends StatelessWidget {
                       ),
 
                       // =========================
-                      // 8. 오염도 게이지
+                      // 10. 오염도 게이지
                       // =========================
 
                       Positioned(
@@ -367,7 +330,8 @@ class EatingStatusScreen extends StatelessWidget {
                             ],
                           ),
                           child: Padding(
-                            padding: const EdgeInsets.all(4),
+                            padding:
+                            const EdgeInsets.all(4),
                             child: Row(
                               children: [
                                 Expanded(
@@ -375,6 +339,7 @@ class EatingStatusScreen extends StatelessWidget {
                                     alignment:
                                     Alignment.centerLeft,
                                     children: [
+                                      // 노란색 게이지
                                       FractionallySizedBox(
                                         widthFactor: progress,
                                         heightFactor: 1,
@@ -391,6 +356,7 @@ class EatingStatusScreen extends StatelessWidget {
                                         ),
                                       ),
 
+                                      // 오염도 텍스트
                                       const Padding(
                                         padding:
                                         EdgeInsets.only(
@@ -414,6 +380,7 @@ class EatingStatusScreen extends StatelessWidget {
 
                                 const SizedBox(width: 5),
 
+                                // 오염도 퍼센트
                                 Padding(
                                   padding:
                                   const EdgeInsets.only(
