@@ -48,7 +48,7 @@ class _JoinFormScreenState extends State<JoinFormScreen> {
           .doc('current')
           .set({
         'fruitId': 'blueberry',
-        'limitMinutes': 60,
+        'limitMinutes': 30,
         'startTime': null,
         'pausedAt': null,
         'totalPausedSeconds': 0,
