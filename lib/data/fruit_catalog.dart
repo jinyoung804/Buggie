@@ -9,9 +9,9 @@ const List<Fruit> fruitCatalog = [
     damageDurationMinutes: 30,
   ),
   Fruit(
-    id: 'cherry',
-    name: '체리',
-    imagePath: 'assets/images/cherry.png',
+    id: 'apple',
+    name: '사과',
+    imagePath: 'assets/images/apple.png',
     limitMinutes: 40,
     damageDurationMinutes: 30,
   ),
