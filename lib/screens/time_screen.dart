@@ -1,233 +1,741 @@
+import 'dart:async';
 import 'dart:math';
+
 import 'package:flutter/material.dart';
 
-void main() {
-  runApp(const MyApp());
-}
-
-class MyApp extends StatelessWidget {
-  const MyApp({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    return MaterialApp(
-      debugShowCheckedModeBanner: false,
-      home: const TimerScreen(),
-    );
-  }
-}
+import '../models/fruit.dart';
+import 'fruit_status_screen.dart';
 
 class TimerScreen extends StatefulWidget {
-  const TimerScreen({super.key});
+  final Fruit fruit;
+
+  const TimerScreen({
+    super.key,
+    required this.fruit,
+  });
 
   @override
   State<TimerScreen> createState() => _TimerScreenState();
 }
 
 class _TimerScreenState extends State<TimerScreen> {
-  // 1. 게이지 상태 수치 (0.0 ~ 1.0) -> 숫자만 변경하면 상단 연두색 바 비율이 바뀝니다.
-  double gaugeProgress = 0.75; // 예: 75%
+  // 개발용 테스트 설정
+  // true : 30초 테스트
+  // false : 과일별 실제 제한 시간
+  static const bool useTestTimer = true;
+  static const int testTimerSeconds = 30;
 
-  // ==================== [시간 연동 설정] ====================
-  // 전체 설정 시간 (예: 60분)
-  final int totalDurationMinutes = 60;
-  // 현재 남아있는 시간 (예: 11분 18초 -> 11분 + 18초 = 678초)
-  final int remainingMinutes = 50;
-  final int remainingSeconds = 18;
+  // 미션 이름 입력 컨트롤러
+  final TextEditingController _missionController =
+  TextEditingController();
 
-  // 남아있는 시간에 따라 자동으로 계산되는 타이머 진행률 (0.0 ~ 1.0)
-  double get timerProgress {
-    int totalSeconds = totalDurationMinutes * 60;
-    int remainingTotalSeconds = (remainingMinutes * 60) + remainingSeconds;
+  // 사용자가 입력한 미션 이름
+  String _missionTitle = '';
 
-    // 경과된 시간 = 전체 시간 - 남은 시간
-    int elapsedTimeSeconds = totalSeconds - remainingTotalSeconds;
+  Timer? _timer;
 
-    // 진행률 (0.0 ~ 1.0) 계산 및 범위 제한
-    return (elapsedTimeSeconds / totalSeconds).clamp(0.0, 1.0);
+  late DateTime _endTime;
+  late Duration _remainingDuration;
+
+  bool _isStarted = false;
+  bool _isPaused = false;
+  bool _hasFinished = false;
+
+  // 전체 타이머 시간
+  int get totalDurationSeconds {
+    if (useTestTimer) {
+      return testTimerSeconds;
+    }
+
+    return widget.fruit.limitMinutes * 60;
+  }
+
+  // 제한 시간 텍스트
+  String get limitTimeText {
+    if (useTestTimer) {
+      return '$testTimerSeconds초';
+    }
+
+    final minutes = widget.fruit.limitMinutes;
+
+    if (minutes >= 60) {
+      final hours = minutes ~/ 60;
+      final remainingMinutes = minutes % 60;
+
+      if (remainingMinutes == 0) {
+        return '$hours시간';
+      }
+
+      return '$hours시간 $remainingMinutes분';
+    }
+
+    return '$minutes분';
+  }
+
+  // 남은 시간 비율
+  double get remainingProgress {
+    if (totalDurationSeconds <= 0) {
+      return 0;
+    }
+
+    return (_remainingDuration.inMilliseconds /
+        (totalDurationSeconds * 1000))
+        .clamp(0.0, 1.0)
+        .toDouble();
+  }
+
+  // 지나간 시간 비율
+  double get elapsedProgress {
+    return (1.0 - remainingProgress)
+        .clamp(0.0, 1.0)
+        .toDouble();
+  }
+
+  // 현재 휴대폰 시각
+  String get currentClockTime {
+    final now = DateTime.now();
+
+    final hour = now.hour.toString().padLeft(2, '0');
+    final minute = now.minute.toString().padLeft(2, '0');
+
+    return '$hour:$minute';
+  }
+
+  // 남은 시간 표시
+  String get formattedRemainingTime {
+    final totalSeconds =
+    (_remainingDuration.inMicroseconds /
+        Duration.microsecondsPerSecond)
+        .ceil();
+
+    final hours = totalSeconds ~/ 3600;
+    final minutes = (totalSeconds ~/ 60) % 60;
+    final seconds = totalSeconds % 60;
+
+    if (hours > 0) {
+      return '${hours.toString().padLeft(2, '0')}:'
+          '${minutes.toString().padLeft(2, '0')}:'
+          '${seconds.toString().padLeft(2, '0')}';
+    }
+
+    return '${minutes.toString().padLeft(2, '0')}:'
+        '${seconds.toString().padLeft(2, '0')}';
+  }
+
+  @override
+  void initState() {
+    super.initState();
+
+    _remainingDuration = Duration(
+      seconds: totalDurationSeconds,
+    );
+
+    // 현재 시각 갱신
+    // START 버튼을 누르기 전에는 카운트다운하지 않음
+    _timer = Timer.periodic(
+      const Duration(seconds: 1),
+          (_) {
+        _updateTimer();
+      },
+    );
+  }
+
+  // 미션 시작
+  void _startMission() {
+    if (_isStarted || _hasFinished) {
+      return;
+    }
+
+    // 키보드 닫기
+    FocusScope.of(context).unfocus();
+
+    final inputTitle = _missionController.text.trim();
+
+    setState(() {
+      // 미션 이름 미입력 시 자동 생성
+      _missionTitle = inputTitle.isEmpty
+          ? '핸드폰 $limitTimeText만 보기'
+          : inputTitle;
+
+      _isStarted = true;
+      _isPaused = false;
+
+      _remainingDuration = Duration(
+        seconds: totalDurationSeconds,
+      );
+
+      _endTime = DateTime.now().add(
+        _remainingDuration,
+      );
+    });
+
+    // START 버튼을 누른 시점을 기준으로 타이머 재설정
+    _timer?.cancel();
+
+    _timer = Timer.periodic(
+      const Duration(seconds: 1),
+          (_) {
+        _updateTimer();
+      },
+    );
+
+    // 추후 Firebase 미션 시작 데이터 저장 연결
+  }
+
+  // 타이머 갱신
+  void _updateTimer() {
+    if (!mounted || _hasFinished) {
+      return;
+    }
+
+    // 시작 전 또는 일시정지 상태
+    // 현재 휴대폰 시각만 갱신
+    if (!_isStarted || _isPaused) {
+      setState(() {});
+      return;
+    }
+
+    final difference = _endTime.difference(
+      DateTime.now(),
+    );
+
+    if (difference <= Duration.zero) {
+      _finishTimer();
+      return;
+    }
+
+    setState(() {
+      _remainingDuration = difference;
+    });
+  }
+
+  // 타이머 종료
+  void _finishTimer() {
+    if (_hasFinished || !mounted) {
+      return;
+    }
+
+    _timer?.cancel();
+
+    setState(() {
+      _hasFinished = true;
+      _remainingDuration = Duration.zero;
+    });
+
+    // 기존 과일 상태 화면으로 이동
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) {
+        return;
+      }
+
+      Navigator.pushReplacement(
+        context,
+        MaterialPageRoute(
+          settings: RouteSettings(
+            arguments: {
+              'title': _missionTitle,
+              'limitSeconds': totalDurationSeconds,
+            },
+          ),
+          builder: (context) => FruitStatusScreen(
+            fruit: widget.fruit,
+          ),
+        ),
+      );
+    });
+  }
+
+  // 일시정지 및 재시작
+  void _togglePause() {
+    if (!_isStarted || _hasFinished) {
+      return;
+    }
+
+    if (_isPaused) {
+      // 재시작
+      _endTime = DateTime.now().add(
+        _remainingDuration,
+      );
+
+      setState(() {
+        _isPaused = false;
+      });
+
+      _timer?.cancel();
+
+      _timer = Timer.periodic(
+        const Duration(seconds: 1),
+            (_) {
+          _updateTimer();
+        },
+      );
+    } else {
+      // 일시정지
+      final difference = _endTime.difference(
+        DateTime.now(),
+      );
+
+      if (difference <= Duration.zero) {
+        _finishTimer();
+        return;
+      }
+
+      setState(() {
+        _remainingDuration = difference;
+        _isPaused = true;
+      });
+    }
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    _missionController.dispose();
+
+    super.dispose();
+  }
+
+  // 미션 이름 입력 카드
+  Widget _buildMissionCard() {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.symmetric(
+        horizontal: 20,
+        vertical: 14,
+      ),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(24),
+        boxShadow: const [
+          BoxShadow(
+            color: Color(0xFF43A3E2),
+            offset: Offset(0, 6),
+          ),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const Icon(
+                Icons.flag_rounded,
+                color: Color(0xFF29AEEF),
+                size: 23,
+              ),
+
+              const SizedBox(width: 6),
+
+              const Expanded(
+                child: Text(
+                  'MY MISSION',
+                  style: TextStyle(
+                    color: Color(0xFF29AEEF),
+                    fontSize: 18,
+                    fontWeight: FontWeight.w900,
+                  ),
+                ),
+              ),
+
+              // 설정된 제한 시간
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 5,
+                ),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFE1F4FF),
+                  borderRadius: BorderRadius.circular(20),
+                ),
+                child: Text(
+                  limitTimeText,
+                  style: const TextStyle(
+                    color: Color(0xFF29AEEF),
+                    fontSize: 13,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+              ),
+            ],
+          ),
+
+          const SizedBox(height: 10),
+
+          // 타이머 시작 전 미션 이름 입력란
+          if (!_isStarted)
+            TextField(
+              controller: _missionController,
+              maxLength: 20,
+              maxLines: 1,
+              textInputAction: TextInputAction.done,
+              cursorColor: const Color(0xFF29AEEF),
+              onSubmitted: (_) {
+                FocusScope.of(context).unfocus();
+              },
+              style: const TextStyle(
+                fontSize: 16,
+                fontWeight: FontWeight.w600,
+                color: Color(0xFF444444),
+              ),
+              decoration: InputDecoration(
+                hintText: '미션 이름을 입력해 주세요',
+                hintStyle: const TextStyle(
+                  fontSize: 15,
+                  color: Color(0xFF9BBBCF),
+                  fontWeight: FontWeight.w500,
+                ),
+                filled: true,
+                fillColor: const Color(0xFFF1F9FF),
+                contentPadding:
+                const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 12,
+                ),
+                counterStyle: const TextStyle(
+                  color: Color(0xFF9BBBCF),
+                  fontSize: 11,
+                ),
+                enabledBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(15),
+                  borderSide: const BorderSide(
+                    color: Color(0xFFD7EFFF),
+                    width: 1.5,
+                  ),
+                ),
+                focusedBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(15),
+                  borderSide: const BorderSide(
+                    color: Color(0xFF29AEEF),
+                    width: 2,
+                  ),
+                ),
+              ),
+            ),
+
+          // 타이머 시작 후 미션 이름 표시
+          if (_isStarted)
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.symmetric(
+                horizontal: 14,
+                vertical: 12,
+              ),
+              decoration: BoxDecoration(
+                color: const Color(0xFFF1F9FF),
+                borderRadius: BorderRadius.circular(15),
+              ),
+              child: Text(
+                _missionTitle,
+                textAlign: TextAlign.center,
+                style: const TextStyle(
+                  color: Color(0xFF299BF2),
+                  fontSize: 17,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  // 상단 진행 바
+  Widget _buildProgressBar() {
+    return Row(
+      children: [
+        Expanded(
+          child: Container(
+            height: 38,
+            padding: const EdgeInsets.all(4),
+            decoration: BoxDecoration(
+              color: const Color(0xFF299BF2),
+              borderRadius: BorderRadius.circular(20),
+              boxShadow: const [
+                BoxShadow(
+                  color: Color(0xFF1D7CBD),
+                  offset: Offset(0, 4),
+                ),
+              ],
+            ),
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(16),
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: FractionallySizedBox(
+                  widthFactor: remainingProgress,
+                  heightFactor: 1,
+                  child: Container(
+                    decoration: BoxDecoration(
+                      color: const Color(0xFF8DE855),
+                      borderRadius:
+                      BorderRadius.circular(16),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+
+        const SizedBox(width: 16),
+
+        // 일시정지 버튼
+        GestureDetector(
+          onTap: _isStarted ? _togglePause : null,
+          child: Opacity(
+            opacity: !_isStarted
+                ? 0.4
+                : _isPaused
+                ? 0.6
+                : 1,
+            child: Image.asset(
+              'assets/images/pause_button.png',
+              width: 50,
+              height: 50,
+              fit: BoxFit.contain,
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  // 고양이 시계
+  Widget _buildCatClock() {
+    return Center(
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(
+          maxWidth: 380,
+        ),
+        child: AspectRatio(
+          aspectRatio: 1,
+          child: Stack(
+            alignment: Alignment.center,
+            children: [
+              // 기존 고양이 시계 이미지
+              Positioned.fill(
+                child: Image.asset(
+                  'assets/images/cat_clock.png',
+                  fit: BoxFit.contain,
+                  filterQuality: FilterQuality.high,
+                ),
+              ),
+
+              // 주황색 시간 진행 영역
+              FractionallySizedBox(
+                widthFactor: 0.70,
+                heightFactor: 0.70,
+                child: CustomPaint(
+                  painter: OrangeClockProgressPainter(
+                    progress: elapsedProgress,
+                  ),
+                ),
+              ),
+
+              // 고양이 얼굴
+              FractionallySizedBox(
+                widthFactor: 0.265,
+                heightFactor: 0.265,
+                child: Image.asset(
+                  'assets/images/cat_clock_face.png',
+                  fit: BoxFit.contain,
+                  filterQuality: FilterQuality.high,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  // 현재 시각 및 남은 시간 카드
+  Widget _buildTimeCard() {
+    return Container(
+      width: 260,
+      padding: const EdgeInsets.symmetric(
+        vertical: 16,
+        horizontal: 20,
+      ),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(32),
+        boxShadow: const [
+          BoxShadow(
+            color: Color(0xFF43A3E2),
+            offset: Offset(0, 8),
+          ),
+        ],
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          // 남은 시간
+          Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Image.asset(
+                'assets/images/clock.png',
+                width: 20,
+                height: 20,
+              ),
+
+              const SizedBox(width: 4),
+
+              Text(
+                formattedRemainingTime,
+                style: const TextStyle(
+                  color: Color(0xFF51C0FF),
+                  fontSize: 14,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+            ],
+          ),
+
+          const SizedBox(height: 2),
+
+          // 현재 휴대폰 시각
+          Text(
+            currentClockTime,
+            style: const TextStyle(
+              color: Color(0xFF2FA2FF),
+              fontSize: 48,
+              fontWeight: FontWeight.w900,
+              letterSpacing: -1,
+            ),
+          ),
+
+          const Text(
+            'Current Time',
+            style: TextStyle(
+              color: Color(0xFF75C7FF),
+              fontSize: 14,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+
+          // 일시정지 상태
+          if (_isPaused)
+            const Padding(
+              padding: EdgeInsets.only(top: 4),
+              child: Text(
+                'PAUSED',
+                style: TextStyle(
+                  color: Color(0xFFFF8A65),
+                  fontSize: 12,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+            ),
+
+          // 테스트 모드
+          if (useTestTimer)
+            const Padding(
+              padding: EdgeInsets.only(top: 4),
+              child: Text(
+                'TEST MODE',
+                style: TextStyle(
+                  color: Colors.redAccent,
+                  fontSize: 11,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  // 미션 시작 버튼
+  Widget _buildStartButton() {
+    return Container(
+      width: 260,
+      height: 56,
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(28),
+        boxShadow: const [
+          BoxShadow(
+            color: Color(0xFF1991D5),
+            offset: Offset(0, 6),
+          ),
+        ],
+      ),
+      child: ElevatedButton(
+        onPressed: _startMission,
+        style: ElevatedButton.styleFrom(
+          backgroundColor: const Color(0xFF29AEEF),
+          foregroundColor: Colors.white,
+          elevation: 0,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(28),
+          ),
+        ),
+        child: const Text(
+          'START',
+          style: TextStyle(
+            fontSize: 23,
+            fontWeight: FontWeight.w900,
+            letterSpacing: 2,
+          ),
+        ),
+      ),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      body: Container(
-        // ==================== 배경 이미지 적용 영역 ====================
-        decoration: const BoxDecoration(
-          image: DecorationImage(
-            image: AssetImage('assets/images/time_screen_background.png'), // <-- 배경 이미지 경로를 넣어주세요
-            fit: BoxFit.cover, // 화면 전체를 채움
+      resizeToAvoidBottomInset: true,
+
+      body: GestureDetector(
+        onTap: () {
+          FocusScope.of(context).unfocus();
+        },
+        child: Container(
+          width: double.infinity,
+          height: double.infinity,
+          decoration: const BoxDecoration(
+            image: DecorationImage(
+              image: AssetImage(
+                'assets/images/time_screen_background.png',
+              ),
+              fit: BoxFit.cover,
+            ),
           ),
-        ),
-        child: SafeArea(
-          child: SingleChildScrollView(
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 20.0, vertical: 16.0),
+          child: SafeArea(
+            child: SingleChildScrollView(
+              keyboardDismissBehavior:
+              ScrollViewKeyboardDismissBehavior.onDrag,
+              padding: const EdgeInsets.symmetric(
+                horizontal: 20,
+                vertical: 16,
+              ),
               child: Column(
                 children: [
-                  // ==================== 1. 상단 게이지 & 일시정지 버튼 ====================
-                  Row(
-                    children: [
-                      // 상단 프로그레스 게이지
-                      Expanded(
-                        child: Container(
-                          height: 38,
-                          decoration: BoxDecoration(
-                            color: const Color(0xFF299BF2), // 파란 배경 트랙
-                            borderRadius: BorderRadius.circular(20),
-                            boxShadow: const [
-                              BoxShadow(
-                                color: Color(0xFF1D7CBD),
-                                offset: Offset(0, 4),
-                              ),
-                            ],
-                          ),
-                          padding: const EdgeInsets.all(4),
-                          child: ClipRRect(
-                            borderRadius: BorderRadius.circular(16),
-                            child: Stack(
-                              children: [
-                                FractionallySizedBox(
-                                  widthFactor: gaugeProgress.clamp(0.0, 1.0), // 게이지 비율
-                                  child: Container(
-                                    decoration: BoxDecoration(
-                                      color: const Color(0xFF8DE855), // 연두색 게이지
-                                      borderRadius: BorderRadius.circular(16),
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 16),
-                      // 우측 일시정지 버튼 (클릭 가능 + 이미지 경로 적용)
-                      GestureDetector(
-                        onTap: () {
-                          // 일시정지 버튼 클릭 시 동작할 이벤트를 여기에 작성하세요
-                          print("Pause button clicked!");
-                        },
-                        child: Image.asset(
-                          'assets/images/pause_button.png', // <-- 일시정지 버튼 이미지 경로를 넣어주세요
-                          width: 50,
-                          height: 50,
-                          fit: BoxFit.contain,
-                        ),
-                      ),
-                    ],
-                  ),
+                  // 상단 진행 바
+                  _buildProgressBar(),
 
-                  const SizedBox(height: 10), // SingleChildScrollView 내부이므로 Spacer 대신 SizedBox 사용
+                  const SizedBox(height: 20),
 
-                  // ==================== 2. 가운데 고양이 시계 ====================
-                  Transform.translate(
-                    offset: const Offset(0, -10), // Y축 이동
-                    child: Center(
-                      child: SizedBox(
-                        width: 600,
-                        height: 600,
-                        child: Stack(
-                          alignment: Alignment.center,
-                          children: [
-                            // Layer 1: 고양이 시계 바탕
-                            Image.asset(
-                              'assets/images/cat_clock.png',
-                              width: 600,
-                              height: 600,
-                              fit: BoxFit.contain,
-                            ),
+                  // 미션 이름
+                  _buildMissionCard(),
 
-                            // Layer 2: 주황색 부채꼴 게이지 (자동 계산된 timerProgress 적용)
-                            Positioned(
-                              left: 58,
-                              child: SizedBox(
-                                width: 265,
-                                height: 265,
-                                child: CustomPaint(
-                                  painter: OrangeClockProgressPainter(progress: timerProgress),
-                                ),
-                              ),
-                            ),
+                  const SizedBox(height: 8),
 
-                            // Layer 3: 고양이 얼굴 표정
-                            Positioned(
-                              left: 143,
-                              child: Image.asset(
-                                'assets/images/cat_clock_face.png',
-                                width: 100,
-                                height: 100,
-                                fit: BoxFit.contain,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ),
+                  // 고양이 시계
+                  _buildCatClock(),
 
-                  const SizedBox(height: 1),
+                  const SizedBox(height: 8),
 
-                  // ==================== 3. 하단 타이머 시계 카드 ====================
-                  Transform.translate(
-                    offset: const Offset(0, -100),
-                    child: Container(
-                      width: 260,
-                      padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 20),
-                      decoration: BoxDecoration(
-                        color: Colors.white,
-                        borderRadius: BorderRadius.circular(32),
-                        boxShadow: const [
-                          BoxShadow(
-                            color: Color(0xFF43A3E2),
-                            offset: Offset(0, 8),
-                          ),
-                        ],
-                      ),
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Row(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                              Image.asset(
-                                'assets/images/clock.png',
-                                width: 20,
-                                height: 20,
-                              ),
-                              const SizedBox(width: 4),
-                              const Text(
-                                '08:24',
-                                style: TextStyle(
-                                  color: Color(0xFF51C0FF),
-                                  fontSize: 14,
-                                  fontWeight: FontWeight.bold,
-                                ),
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: 2),
-                          // 남은 시:분 표시 (원하시는 변수로 연결 가능)
-                          Text(
-                            '${remainingMinutes.toString().padLeft(2, '0')}:${remainingSeconds.toString().padLeft(2, '0')}',
-                            style: const TextStyle(
-                              color: Color(0xFF2FA2FF),
-                              fontSize: 48,
-                              fontWeight: FontWeight.w900,
-                              letterSpacing: -1,
-                            ),
-                          ),
-                          const Text(
-                            'Timer',
-                            style: TextStyle(
-                              color: Color(0xFF75C7FF),
-                              fontSize: 14,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
+                  // 현재 시간 카드
+                  _buildTimeCard(),
+
+                  const SizedBox(height: 24),
+
+                  // 시작 전에는 START 버튼 표시
+                  if (!_isStarted)
+                    _buildStartButton(),
 
                   const SizedBox(height: 20),
                 ],
@@ -240,26 +748,37 @@ class _TimerScreenState extends State<TimerScreen> {
   }
 }
 
-// 고양이 시계 내부 주황색 게이지 그리기 (CustomPainter)
+// 고양이 시계 주황색 진행 영역
 class OrangeClockProgressPainter extends CustomPainter {
-  final double progress; // 0.0 ~ 1.0 (0% ~ 100%)
+  final double progress;
 
-  OrangeClockProgressPainter({required this.progress});
+  OrangeClockProgressPainter({
+    required this.progress,
+  });
 
   @override
   void paint(Canvas canvas, Size size) {
-    final Paint paint = Paint()
+    final paint = Paint()
       ..color = const Color(0xFFFFC076)
       ..style = PaintingStyle.fill;
 
-    final Offset center = Offset(size.width / 2, size.height / 2);
-    final double radius = size.width / 2;
+    final center = Offset(
+      size.width / 2,
+      size.height / 2,
+    );
 
-    double startAngle = -pi / 2;
-    double sweepAngle = 2 * pi * progress.clamp(0.0, 1.0);
+    final radius = size.width / 2;
+
+    const startAngle = -pi / 2;
+
+    final sweepAngle =
+        2 * pi * progress.clamp(0.0, 1.0);
 
     canvas.drawArc(
-      Rect.fromCircle(center: center, radius: radius),
+      Rect.fromCircle(
+        center: center,
+        radius: radius,
+      ),
       startAngle,
       sweepAngle,
       true,
@@ -268,7 +787,9 @@ class OrangeClockProgressPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(covariant OrangeClockProgressPainter oldDelegate) {
+  bool shouldRepaint(
+      covariant OrangeClockProgressPainter oldDelegate,
+      ) {
     return oldDelegate.progress != progress;
   }
 }

@@ -1,247 +1,382 @@
 import 'package:flutter/material.dart';
 
-// 1. DB 연동을 고려한 데이터 모델 정의
-class QuestItem {
-  final String id;
-  final String title; // 예: '성공한 미션', '실패한 미션'
-  final String description; // 예: '핸드폰 20분만 보기'
-  final bool isSuccess; // 성공 여부
-  final double progress; // 진행률 (0.0 ~ 1.0)
-  final String filterType; // 'week', 'month', 'entire'
-  final String? iconAsset; // 아이콘 경로 (필요시 사용)
+const _blue = Color(0xFF29AEEF);
 
-  QuestItem({
-    required this.id,
-    required this.title,
-    required this.description,
-    required this.isSuccess,
-    required this.progress,
-    required this.filterType,
-    this.iconAsset,
+// 미션 기록 데이터
+class QuestRecord {
+  final String title;
+  final DateTime endedAt;
+  final int limitSeconds;
+  final int usedSeconds;
+
+  const QuestRecord(
+      this.title,
+      this.endedAt,
+      this.limitSeconds,
+      this.usedSeconds,
+      )   : assert(limitSeconds > 0),
+        assert(usedSeconds >= 0);
+
+  // 제한 시간 이내에 종료하면 성공
+  bool get success => usedSeconds <= limitSeconds;
+}
+
+class QuestInventoryScreen extends StatelessWidget {
+  final List<QuestRecord> records;
+
+  const QuestInventoryScreen({
+    super.key,
+    this.records = const [],
   });
 
-  // 추후 Firestore DB 연동 시 사용할 map 변환 메서드 (미리 구조화)
-  factory QuestItem.fromMap(Map<String, dynamic> map, String docId) {
-    return QuestItem(
-      id: docId,
-      title: map['title'] ?? '',
-      description: map['description'] ?? '',
-      isSuccess: map['isSuccess'] ?? true,
-      progress: (map['progress'] ?? 0.0).toDouble(),
-      filterType: map['filterType'] ?? 'week',
+  // 화면 테스트용 임시 데이터
+  // 나중에 Firebase 데이터로 연결
+  factory QuestInventoryScreen.preview() {
+    final now = DateTime.now();
+
+    return QuestInventoryScreen(
+      records: [
+        QuestRecord(
+          '핸드폰 20분만 보기',
+          now,
+          1200,
+          900,
+        ),
+        QuestRecord(
+          '핸드폰 1시간만 보기',
+          now,
+          3600,
+          4500,
+        ),
+        QuestRecord(
+          '핸드폰 2시간만 보기',
+          now,
+          7200,
+          5400,
+        ),
+        QuestRecord(
+          '공부에 집중하기',
+          now,
+          1800,
+          1260,
+        ),
+        QuestRecord(
+          'SNS 10분만 보기',
+          now.subtract(const Duration(days: 8)),
+          600,
+          480,
+        ),
+        QuestRecord(
+          '게임 30분만 하기',
+          now.subtract(const Duration(days: 40)),
+          1800,
+          2100,
+        ),
+      ],
     );
-  }
-}
-
-class QuestInventoryScreen extends StatefulWidget {
-  const QuestInventoryScreen({super.key});
-
-  @override
-  State<QuestInventoryScreen> createState() => _QuestInventoryScreenState();
-}
-
-class _QuestInventoryScreenState extends State<QuestInventoryScreen>
-    with SingleTickerProviderStateMixin {
-  late TabController _tabController;
-
-  // DB 연동 전 임시 데이터 (디자인 이미지 기반)
-  final List<QuestItem> _dummyQuests = [
-    QuestItem(
-      id: '1',
-      title: '성공한 미션',
-      description: '핸드폰 20분만 보기',
-      isSuccess: true,
-      progress: 0.75,
-      filterType: 'week',
-    ),
-    QuestItem(
-      id: '2',
-      title: '실패한 미션',
-      description: '핸드폰 1시간만 보기',
-      isSuccess: false,
-      progress: 0.45,
-      filterType: 'week',
-    ),
-    QuestItem(
-      id: '3',
-      title: '성공한 미션',
-      description: '핸드폰 2시간만 보기',
-      isSuccess: true,
-      progress: 0.75,
-      filterType: 'week',
-    ),
-    QuestItem(
-      id: '4',
-      title: '성공한 미션',
-      description: '공부 빡집중하기!!',
-      isSuccess: true,
-      progress: 0.75,
-      filterType: 'week',
-    ),
-  ];
-
-  @override
-  void initState() {
-    super.initState();
-    _tabController = TabController(length: 3, vsync: this);
-  }
-
-  @override
-  void dispose() {
-    _tabController.dispose();
-    super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: const Color(0xFFD6EFFF), // 이미지 배경 색상 (연파랑)
-      appBar: AppBar(
-        backgroundColor: Colors.white,
-        elevation: 0,
-        title: const Text(
-          'QUEST INVENTORY',
-          style: TextStyle(
-            color: Color(0xFF3DA9FC),
-            fontWeight: FontWeight.bold,
-            fontSize: 20,
-          ),
-        ),
-        actions: [
-          IconButton(
-            icon: const Icon(Icons.menu, color: Color(0xFF3DA9FC), size: 28),
-            onPressed: () {},
-          ),
-        ],
-        bottom: TabBar(
-          controller: _tabController,
-          labelColor: Colors.black,
-          unselectedLabelColor: Colors.grey,
-          indicatorColor: const Color(0xFF3DA9FC),
-          indicatorWeight: 4,
-          labelStyle: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
-          tabs: const [
-            Tab(text: 'week'),
-            Tab(text: 'month'),
-            Tab(text: 'entire'),
-          ],
-        ),
-      ),
-      body: TabBarView(
-        controller: _tabController,
-        children: [
-          _buildQuestList('week'),
-          _buildQuestList('month'),
-          _buildQuestList('entire'),
-        ],
-      ),
+    final now = DateTime.now();
+
+    // 이번 주 월요일
+    final week = DateTime(
+      now.year,
+      now.month,
+      now.day - now.weekday + 1,
     );
-  }
 
-  // 탭별 퀘스트 리스트 빌더
-  Widget _buildQuestList(String filter) {
-    // 탭 구분에 따라 데이터 필터링
-    final filteredList =
-    _dummyQuests.where((q) => q.filterType == filter || filter == 'entire').toList();
-
-    return ListView.builder(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
-      itemCount: filteredList.length,
-      itemBuilder: (context, index) {
-        return _buildQuestCard(filteredList[index]);
-      },
+    // 이번 달 1일
+    final month = DateTime(
+      now.year,
+      now.month,
     );
-  }
 
-  // 퀘스트 카드 위젯 (이미지 레이아웃 구현)
-  Widget _buildQuestCard(QuestItem quest) {
-    return Container(
-      margin: const EdgeInsets.only(bottom: 14),
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(20),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withOpacity(0.05),
-            blurRadius: 8,
-            offset: const Offset(0, 4),
+    // 최신 기록순 정렬
+    final sorted = [...records]
+      ..sort((a, b) => b.endedAt.compareTo(a.endedAt));
+
+    // 기간별 미션 기록 조회
+    Widget history(DateTime? start) {
+      final items = sorted.where((record) {
+        return !record.endedAt.isAfter(now) &&
+            (start == null ||
+                !record.endedAt.isBefore(start));
+      }).toList();
+
+      // 기록이 없는 경우
+      if (items.isEmpty) {
+        return const Center(
+          child: Text(
+            '아직 완료한 미션이 없어요.',
+            style: TextStyle(
+              fontSize: 16,
+              color: Colors.black54,
+            ),
           ),
-        ],
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              // 텍스트 정보 (미션 제목 & 설명)
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    quest.title,
-                    style: const TextStyle(
-                      color: Color(0xFF3DA9FC),
-                      fontSize: 18,
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    quest.description,
-                    style: TextStyle(
-                      color: Colors.grey[800],
-                      fontSize: 13,
-                      fontWeight: FontWeight.w500,
-                    ),
-                  ),
-                ],
+        );
+      }
+
+      // 미션 카드 리스트
+      return ListView.separated(
+        padding: const EdgeInsets.all(20),
+        itemCount: items.length,
+        separatorBuilder: (_, index) {
+          return const SizedBox(height: 20);
+        },
+        itemBuilder: (_, index) {
+          return _QuestCard(items[index]);
+        },
+      );
+    }
+
+    return DefaultTabController(
+      length: 3,
+      child: Scaffold(
+        // 하늘색 배경
+        backgroundColor: const Color(0xFFD5F0FF),
+
+        appBar: AppBar(
+          backgroundColor: Colors.white,
+          surfaceTintColor: Colors.transparent,
+          foregroundColor: _blue,
+          automaticallyImplyLeading: false,
+          centerTitle: false,
+          elevation: 0,
+
+          // 상단 제목
+          title: const Text(
+            'QUEST INVENTORY',
+            style: TextStyle(
+              color: _blue,
+              fontWeight: FontWeight.w900,
+              fontSize: 21,
+            ),
+          ),
+
+          // 햄버거 메뉴
+          actions: [
+            PopupMenuButton<int>(
+              icon: const Icon(
+                Icons.menu,
+                size: 32,
+                color: _blue,
               ),
-              // 고양이 캐릭터 이모지/이미지 영역
-              _buildCatAvatar(quest.isSuccess),
+              onSelected: (value) {
+                if (value == 0) {
+                  Navigator.of(context).pop();
+                }
+
+                if (value == 1) {
+                  showDialog<void>(
+                    context: context,
+                    builder: (ctx) {
+                      return AlertDialog(
+                        title: const Text('미션 기록 안내'),
+                        content: const Text(
+                          'week는 이번 주 월요일부터의 기록이에요.\n'
+                              'month는 이번 달 1일부터의 기록이에요.\n'
+                              'entire는 전체 기록이에요.\n\n'
+                              '초록색은 제한 시간 중 사용한 비율,\n'
+                              '빨간색은 제한 시간을 초과한 비율이에요.',
+                        ),
+                        actions: [
+                          TextButton(
+                            onPressed: () {
+                              Navigator.pop(ctx);
+                            },
+                            child: const Text('확인'),
+                          ),
+                        ],
+                      );
+                    },
+                  );
+                }
+              },
+              itemBuilder: (_) => [
+                if (Navigator.canPop(context))
+                  const PopupMenuItem(
+                    value: 0,
+                    child: Text('이전 화면으로'),
+                  ),
+                const PopupMenuItem(
+                  value: 1,
+                  child: Text('기록 안내'),
+                ),
+              ],
+            ),
+          ],
+
+          // 주간 / 월간 / 전체 탭
+          bottom: const TabBar(
+            indicatorSize: TabBarIndicatorSize.tab,
+            indicatorColor: _blue,
+            indicatorWeight: 4,
+            labelColor: Colors.black87,
+            unselectedLabelColor: Colors.black54,
+            labelStyle: TextStyle(
+              fontSize: 16,
+              fontWeight: FontWeight.bold,
+            ),
+            tabs: [
+              Tab(text: 'week'),
+              Tab(text: 'month'),
+              Tab(text: 'entire'),
             ],
           ),
-          const SizedBox(height: 12),
-          // 진행률 프로그레스 바
-          ClipRRect(
-            borderRadius: BorderRadius.circular(10),
-            child: LinearProgressIndicator(
-              value: quest.progress,
-              minHeight: 12,
-              backgroundColor: const Color(0xFF3DA9FC), // 바탕색 (파란색)
-              valueColor: AlwaysStoppedAnimation<Color>(
-                quest.isSuccess
-                    ? const Color(0xFF7CE468) // 성공 시 연두색
-                    : const Color(0xFFFF6565), // 실패 시 빨간색
+        ),
+
+        // 탭별 화면
+        body: SafeArea(
+          top: false,
+          child: TabBarView(
+            children: [
+              history(week),
+              history(month),
+              history(null),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+// 개별 미션 카드
+class _QuestCard extends StatelessWidget {
+  final QuestRecord record;
+
+  const _QuestCard(this.record);
+
+  @override
+  Widget build(BuildContext context) {
+    final ok = record.success;
+    final date = record.endedAt.toLocal();
+
+    // 사용 시간 비율 계산
+    final ratio =
+        record.usedSeconds / record.limitSeconds;
+
+    // 성공 시 사용 비율, 실패 시 초과 비율
+    final value = ok ? ratio : ratio - 1;
+
+    // 초 단위를 분, 초로 변환
+    String time(int seconds) {
+      return '${seconds ~/ 60}분 ${seconds % 60}초';
+    }
+
+    return Container(
+      padding: const EdgeInsets.all(20),
+
+      // 흰색 카드 디자인
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(16),
+        boxShadow: const [
+          BoxShadow(
+            color: Color(0x22000000),
+            offset: Offset(0, 6),
+            blurRadius: 3,
+          ),
+        ],
+      ),
+
+      child: Column(
+        children: [
+          Row(
+            children: [
+              // 미션 정보
+              Expanded(
+                child: Column(
+                  crossAxisAlignment:
+                  CrossAxisAlignment.start,
+                  children: [
+                    // 성공 및 실패 제목
+                    Text(
+                      ok ? '성공한 미션' : '실패한 미션',
+                      style: const TextStyle(
+                        color: _blue,
+                        fontSize: 20,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+
+                    const SizedBox(height: 4),
+
+                    // 미션 이름
+                    Text(
+                      record.title,
+                      style: const TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w500,
+                        color: Colors.black87,
+                      ),
+                    ),
+
+                    const SizedBox(height: 5),
+
+                    // 미션 수행 날짜
+                    Text(
+                      '${date.year}.${date.month}.${date.day}',
+                      style: const TextStyle(
+                        color: Colors.black54,
+                        fontSize: 12,
+                      ),
+                    ),
+                  ],
+                ),
               ),
+
+              // 성공 및 실패 고양이 이미지
+              Image.asset(
+                ok
+                    ? 'assets/images/quest_success.png'
+                    : 'assets/images/quest_fail.png',
+                width: 84,
+                height: 78,
+                fit: BoxFit.contain,
+                filterQuality: FilterQuality.high,
+                excludeFromSemantics: true,
+              ),
+            ],
+          ),
+
+          const SizedBox(height: 14),
+
+          // 미션 진행 바
+          LinearProgressIndicator(
+            value: value.clamp(0.0, 1.0).toDouble(),
+
+            // 진행 바 배경색
+            backgroundColor: _blue,
+
+            // 성공은 초록색, 실패는 빨간색
+            color: ok
+                ? const Color(0xFF81D965)
+                : const Color(0xFFFF6565),
+
+            borderRadius: BorderRadius.circular(20),
+            minHeight: 14,
+
+            semanticsLabel: ok
+                ? '제한 시간 대비 사용량'
+                : '제한 시간 대비 초과량',
+          ),
+
+          const SizedBox(height: 6),
+
+          // 실제 사용 시간과 제한 시간
+          Text(
+            '사용 ${time(record.usedSeconds)} / '
+                '제한 ${time(record.limitSeconds)}',
+            style: const TextStyle(
+              fontSize: 12,
+              color: Colors.black54,
             ),
           ),
         ],
       ),
-    );
-  }
-
-  // 고양이 얼굴 (에셋 이미지 연결 전 기본 그래픽 및 눈물 표현)
-  Widget _buildCatAvatar(bool isSuccess) {
-    return Stack(
-      alignment: Alignment.center,
-      children: [
-        CircleAvatar(
-          radius: 28,
-          backgroundColor: isSuccess ? Colors.grey[300] : const Color(0xFFFFE3B3),
-          child: Icon(
-            Icons.pets,
-            color: isSuccess ? Colors.grey[700] : Colors.orange[700],
-            size: 30,
-          ),
-        ),
-        if (!isSuccess)
-          const Positioned(
-            bottom: 6,
-            child: Text('💧', style: TextStyle(fontSize: 12)),
-          ),
-      ],
     );
   }
 }

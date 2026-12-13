@@ -1,0 +1,348 @@
+import 'dart:math' as math;
+
+import 'package:buggie/widgets/character_animation.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+
+import '../models/fruit.dart';
+import '../fruits/fruit_config_map.dart';
+
+class FruitStatusScreen extends StatelessWidget {
+  final Fruit fruit;
+
+  const FruitStatusScreen({
+    super.key,
+    required this.fruit,
+  });
+
+  static const double designWidth = 402;
+  static const double designHeight = 850;
+
+  @override
+  Widget build(BuildContext context) {
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: const SystemUiOverlayStyle(
+        // 위쪽 상태바
+        statusBarColor: Color(0xFF29AEEF),
+        statusBarIconBrightness: Brightness.dark,
+        statusBarBrightness: Brightness.light,
+
+        // 아래쪽 내비게이션 바
+        systemNavigationBarColor: Color(0xFFF7DEC8),
+        systemNavigationBarDividerColor: Color(0xFFF6DBC5),
+        systemNavigationBarIconBrightness: Brightness.dark,
+        systemNavigationBarContrastEnforced: false,
+      ),
+      child: Scaffold(
+        backgroundColor: const Color(0xFF29AEEF),
+        body: SafeArea(
+          bottom: false,
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              final double scale = math.min(
+                constraints.maxWidth / designWidth,
+                constraints.maxHeight / designHeight,
+              );
+
+              final double sceneWidth = designWidth * scale;
+              final double sceneHeight = designHeight * scale;
+
+              return Column(
+                children: [
+                  // 실제 피그마 화면
+                  Align(
+                    alignment: Alignment.topCenter,
+                    child: SizedBox(
+                      width: sceneWidth,
+                      height: sceneHeight,
+                      child: Transform.scale(
+                        scale: scale,
+                        alignment: Alignment.topLeft,
+                        child: SizedBox(
+                          width: designWidth,
+                          height: designHeight,
+
+                          // 선택한 과일 전달
+                          child: _HealthyScene(
+                            fruit: fruit,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+
+                  // 아래쪽 남는 공간 베이지색 유지
+                  const Expanded(
+                    child: SizedBox.expand(
+                      child: ColoredBox(
+                        color: Color(0xFFF6DBC5),
+                      ),
+                    ),
+                  ),
+                ],
+              );
+            },
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _HealthyScene extends StatelessWidget {
+  final Fruit fruit;
+
+  const _HealthyScene({
+    required this.fruit,
+  });
+
+  static const String statusPath = 'assets/images/status';
+
+  @override
+  Widget build(BuildContext context) {
+    // 선택한 과일의 설정 가져오기
+    final config = fruitConfigMap[fruit.id];
+
+    // 공통 이미지 배치 함수
+    Widget image(
+        String name,
+        double left,
+        double top,
+        double width,
+        double height, {
+          MotionType? motion,
+        }) {
+      Widget imageWidget = Image.asset(
+        '$statusPath/$name.png',
+        fit: BoxFit.contain,
+        filterQuality: FilterQuality.high,
+      );
+
+      // 애니메이션이 있는 경우 적용
+      if (motion != null) {
+        imageWidget = CharacterAnimation(
+          type: motion,
+          child: imageWidget,
+        );
+      }
+
+      return Positioned(
+        left: left,
+        top: top,
+        width: width,
+        height: height,
+        child: imageWidget,
+      );
+    }
+
+    return Stack(
+      clipBehavior: Clip.hardEdge,
+      children: [
+        // 전체 하늘 배경
+        const Positioned.fill(
+          child: ColoredBox(
+            color: Color(0xFF69C4F1),
+          ),
+        ),
+
+        // 초록색 땅
+        const Positioned(
+          left: 0,
+          right: 0,
+          top: 498,
+          bottom: 74,
+          child: ColoredBox(
+            color: Color(0xFF08C94C),
+          ),
+        ),
+
+        // 왼쪽 큰 구름
+        image(
+          'healthy_left_big_cloud',
+          8,
+          162,
+          127,
+          73,
+          motion: MotionType.slowCloud,
+        ),
+
+        // 왼쪽 작은 구름
+        image(
+          'healthy_left_small_cloud',
+          89,
+          130,
+          74,
+          38,
+          motion: MotionType.slowCloud,
+        ),
+
+        // 오른쪽 구름
+        image(
+          'healthy_right_cloud',
+          262,
+          128,
+          130,
+          73,
+          motion: MotionType.slowCloud,
+        ),
+
+        // 해
+        image(
+          'healthy_sun',
+          269,
+          145,
+          123,
+          123,
+          motion: MotionType.sun,
+        ),
+
+        // ========================================
+        // 선택한 과일에 따라 자동으로 이미지 변경
+        // ========================================
+
+        Positioned(
+          left: config?.left ?? 39,
+          top: config?.top ?? 189,
+          width: config?.width ?? 331,
+          height: config?.height ?? 372,
+          child: Image.asset(
+            config?.healthyImage ?? fruit.imagePath,
+            fit: BoxFit.contain,
+            filterQuality: FilterQuality.high,
+          ),
+        ),
+
+        // 노란색 돗자리
+        image(
+          'healthy_yellow_carpet',
+          0,
+          559,
+          402,
+          181,
+        ),
+
+        // 아래쪽 잔디
+        image(
+          'healthy_grass',
+          0,
+          733,
+          398,
+          46,
+        ),
+
+        // 고양이
+        image(
+          'healthy_cat',
+          0,
+          349,
+          211,
+          257,
+          motion: MotionType.healthyCat,
+        ),
+
+        // 애벌레
+        image(
+          'healthy_bug',
+          78,
+          505,
+          258,
+          173,
+          motion: MotionType.healthyBug,
+        ),
+
+        // 오른쪽 꽃
+        image(
+          'healthy_flower2',
+          343,
+          506,
+          42,
+          77,
+        ),
+
+        // 왼쪽 꽃
+        image(
+          'healthy_flower1',
+          9,
+          653,
+          42,
+          77,
+        ),
+
+        // 바구니
+        image(
+          'healthy_basket',
+          221,
+          610,
+          149,
+          129,
+        ),
+
+        // 베이지색 바닥 배경
+        const Positioned(
+          left: 0,
+          right: 0,
+          top: 776,
+          bottom: 0,
+          child: ColoredBox(
+            color: Color(0xFFF6DBC5),
+          ),
+        ),
+
+        // 베이지색 바닥 이미지
+        Positioned(
+          left: 0,
+          right: 0,
+          top: 776,
+          bottom: 0,
+          child: Image.asset(
+            '$statusPath/healthy_underbar.png',
+            fit: BoxFit.fill,
+            filterQuality: FilterQuality.high,
+          ),
+        ),
+
+        // 상단 파란색 헤더
+        const Positioned(
+          top: 0,
+          left: 0,
+          right: 0,
+          height: 56,
+          child: ColoredBox(
+            color: Color(0xFF29AEEF),
+          ),
+        ),
+
+        // BUGGIE 로고
+        image(
+          'buggie',
+          146,
+          12,
+          110,
+          32,
+        ),
+
+        // 햄버거 메뉴
+        const Positioned(
+          top: 14,
+          right: 14,
+          width: 30,
+          height: 30,
+          child: Icon(
+            Icons.menu,
+            color: Colors.white,
+            size: 29,
+          ),
+        ),
+
+        // 오염도 바
+        image(
+          'healthy_bar',
+          40,
+          65,
+          321,
+          46,
+        ),
+      ],
+    );
+  }
+}
