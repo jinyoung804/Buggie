@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/foundation.dart';
@@ -268,5 +269,68 @@ class FirebaseService {
       return Stream.value(null);
     }
     return docRef.snapshots().map((snapshot) => snapshot.data());
+  }
+  /// 사용자별 미션 기록 컬렉션 참조 (users/{uid}/missions)
+  CollectionReference? _missionsCollection() {
+    final uid = getCurrentUserUid();
+    if (uid == null) return null;
+    return _firestore.collection('users').doc(uid).collection('missions');
+  }
+
+  /// 9. 완료/종료된 미션 기록 누적 저장
+  Future saveMissionRecord({
+    required String missionName,
+    required String fruitId,
+    required int limitMinutes,
+    required int actualSeconds,
+    required bool isSuccess,
+    required double damageProgress,
+    required DateTime startTime,
+    required DateTime endTime,
+  }) async {
+    try {
+      final colRef = _missionsCollection();
+      if (colRef == null) return false;
+
+      await colRef.add({
+        'missionName': missionName,
+        'fruitId': fruitId,
+        'limitMinutes': limitMinutes,
+        'limitSeconds': limitMinutes * 60,
+        'actualSeconds': actualSeconds,
+        'isSuccess': isSuccess,
+        'damageProgress': damageProgress.clamp(0.0, 1.0).toDouble(),
+        'startTime': Timestamp.fromDate(startTime),
+        'endTime': Timestamp.fromDate(endTime),
+        'createdAt': FieldValue.serverTimestamp(),
+      });
+      return true;
+    } catch (e) {
+      debugPrint('[FirebaseService] saveMissionRecord 오류: $e');
+      return false;
+    }
+  }
+
+  /// 10. 사용자별 이전 미션 기록 목록 조회 (종료 시간 기준 최신순 정렬)
+  Future getMissionHistory() async {
+    try {
+      final colRef = _missionsCollection();
+      if (colRef == null) return [];
+
+      final querySnapshot = await colRef
+          .orderBy('endTime', descending: true)
+          .get();
+
+      return querySnapshot.docs.map((doc) {
+        final data = doc.data() as Map<String, dynamic>;
+        return {
+          'missionId': doc.id,
+          ...data,
+        };
+      }).toList();
+    } catch (e) {
+      debugPrint('[FirebaseService] getMissionHistory 오류: $e');
+      return [];
+    }
   }
 }
