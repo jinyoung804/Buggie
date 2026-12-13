@@ -1,10 +1,24 @@
 import 'package:flutter/material.dart';
 
-import 'fruit_repository.dart'; // 데이터 저장 파일 불러오기
+import 'data/fruit_catalog.dart';
+import 'screens/fruit_status_screen.dart';
+import 'screens/eating_status_screen.dart';
+import 'screens/damaged_status_screen.dart';
 import 'screens/login_screen.dart';
-import 'screens/time_screen.dart';
 import 'screens/select_fruit_screen.dart';
 
+// 개발용 화면 설정
+// 0 : 일반 실행
+// 1 : 건강한 과일 화면
+// 2 : 갉아 먹히는 과일 화면
+// 3 : 썩은 과일 화면
+const int previewStage = 2;
+
+// 2단계 테스트용 오염도
+const int testPollution = 95;
+
+// 로그인 건너뛰기
+const bool skipLoginForDevelopment = true;
 
 void main() {
   runApp(const BuggieApp());
@@ -15,74 +29,34 @@ class BuggieApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return const MaterialApp(
+    return MaterialApp(
       debugShowCheckedModeBanner: false,
-      home: LoginScreen(),
+      home: _getHomeScreen(),
     );
   }
-}
 
-// 기능 테스트용 화면 (필요 시 임시 연결)
-class TempTestScreen extends StatefulWidget {
-  const TempTestScreen({super.key});
+  Widget _getHomeScreen() {
+    switch (previewStage) {
+      case 1:
+        return FruitStatusScreen(
+          fruit: fruitCatalog.first,
+        );
 
-  @override
-  State<TempTestScreen> createState() => _TempTestScreenState();
-}
+      case 2:
+        return EatingStatusScreen(
+          fruit: fruitCatalog.first,
+          pollution: testPollution,
+        );
 
-class _TempTestScreenState extends State<TempTestScreen> {
-  int condition = 100; // freshness -> condition 으로 변경
-  int bugs = 0;
-  int totalTime = 0;
+      case 3:
+        return DamagedStatusScreen(
+          fruit: fruitCatalog.first,
+        );
 
-  @override
-  void initState() {
-    super.initState();
-    _loadData();
-  }
-
-  // 저장된 데이터 불러오기
-  void _loadData() async {
-    final data = await FruitRepository.getFruitData('apple');
-    setState(() {
-      condition = data['condition']!;
-      bugs = data['bugs']!;
-      totalTime = data['totalTime']!;
-    });
-  }
-
-  // 10분 사용 테스트
-  void _usePhone() async {
-    final updated = await FruitRepository.updateUsage(
-      fruitId: 'apple',
-      addedMinutes: 10,
-    );
-    setState(() {
-      condition = updated['condition']!;
-      bugs = updated['bugs']!;
-      totalTime = updated['totalTime']!;
-    });
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(title: const Text('기능 테스트용 화면')),
-      body: Center(
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Text('사과 상태(Condition): $condition%'),
-            Text('벌레: $bugs마리'),
-            Text('사용 시간: $totalTime분'),
-            const SizedBox(height: 20),
-            ElevatedButton(
-              onPressed: _usePhone,
-              child: const Text('10분 사용 테스트'),
-            ),
-          ],
-        ),
-      ),
-    );
+      default:
+        return skipLoginForDevelopment
+            ? const SelectFruitScreen()
+            : const LoginScreen();
+    }
   }
 }

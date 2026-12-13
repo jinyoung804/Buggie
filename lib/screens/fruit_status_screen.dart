@@ -1,5 +1,5 @@
 import 'dart:math' as math;
-
+import 'package:buggie/widgets/character_animation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -119,36 +119,42 @@ class _HealthyScene extends StatelessWidget {
           top: 162,
           width: 127,
           height: 73,
-          child: Image.asset(
-            '$statusPath/healthy_left_big_cloud.png',
-            fit: BoxFit.contain,
-            filterQuality: FilterQuality.high,
+          child: CharacterAnimation(
+            type: MotionType.slowCloud,
+            child: Image.asset(
+              '$statusPath/healthy_left_big_cloud.png',
+              fit: BoxFit.contain,
+            ),
           ),
         ),
 
-        // 왼쪽 작은 구름
+// 왼쪽 작은 구름
         Positioned(
           left: 89,
           top: 130,
           width: 74,
           height: 38,
-          child: Image.asset(
-            '$statusPath/healthy_left_small_cloud.png',
-            fit: BoxFit.contain,
-            filterQuality: FilterQuality.high,
+          child: CharacterAnimation(
+            type: MotionType.slowCloud,
+            child: Image.asset(
+              '$statusPath/healthy_left_small_cloud.png',
+              fit: BoxFit.contain,
+            ),
           ),
         ),
 
-        // 오른쪽 구름
+// 오른쪽 구름
         Positioned(
           left: 262,
           top: 128,
           width: 130,
           height: 73,
-          child: Image.asset(
-            '$statusPath/healthy_right_cloud.png',
-            fit: BoxFit.contain,
-            filterQuality: FilterQuality.high,
+          child: CharacterAnimation(
+            type: MotionType.slowCloud,
+            child: Image.asset(
+              '$statusPath/healthy_right_cloud.png',
+              fit: BoxFit.contain,
+            ),
           ),
         ),
 
@@ -158,10 +164,13 @@ class _HealthyScene extends StatelessWidget {
           top: 145,
           width: 123,
           height: 123,
-          child: Image.asset(
-            '$statusPath/healthy_sun.png',
-            fit: BoxFit.contain,
-            filterQuality: FilterQuality.high,
+          child: CharacterAnimation(
+            type: MotionType.sun,
+            child: Image.asset(
+              '$statusPath/healthy_sun.png',
+              fit: BoxFit.contain,
+              filterQuality: FilterQuality.high,
+            ),
           ),
         ),
 
@@ -211,10 +220,13 @@ class _HealthyScene extends StatelessWidget {
           top: 349,
           width: 211,
           height: 257,
-          child: Image.asset(
-            '$statusPath/healthy_cat.png',
-            fit: BoxFit.contain,
-            filterQuality: FilterQuality.high,
+          child: CharacterAnimation(
+            type: MotionType.healthyCat,
+            child: Image.asset(
+              '$statusPath/healthy_cat.png',
+              fit: BoxFit.contain,
+              filterQuality: FilterQuality.high,
+            ),
           ),
         ),
 
@@ -224,10 +236,13 @@ class _HealthyScene extends StatelessWidget {
           top: 505,
           width: 258,
           height: 173,
-          child: Image.asset(
-            '$statusPath/healthy_bug.png',
-            fit: BoxFit.contain,
-            filterQuality: FilterQuality.high,
+          child: CharacterAnimation(
+            type: MotionType.healthyBug,
+            child: Image.asset(
+              '$statusPath/healthy_bug.png',
+              fit: BoxFit.contain,
+              filterQuality: FilterQuality.high,
+            ),
           ),
         ),
 
