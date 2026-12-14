@@ -22,7 +22,7 @@ import 'screens/time_screen.dart';
 // 2 : 갉아 먹히는 과일 화면
 // 3 : 썩은 과일 화면
 // 4 : 미션 기록 화면
-const int previewStage = 2;
+const int previewStage = 0;
 
 // 개발용 미리보기 과일
 const String previewFruitId = 'blueberry';
