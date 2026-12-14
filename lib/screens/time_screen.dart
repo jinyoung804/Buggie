@@ -4,6 +4,7 @@ import 'dart:math';
 import 'package:flutter/material.dart';
 
 import '../models/fruit.dart';
+import '../services/usage_service.dart';
 import 'fruit_status_screen.dart';
 
 class TimerScreen extends StatefulWidget {
@@ -27,15 +28,25 @@ class _TimerScreenState extends State<TimerScreen> {
 
   // 미션 이름 입력 컨트롤러
   final TextEditingController _missionController =
-  TextEditingController();
+      TextEditingController();
 
   // 사용자가 입력한 미션 이름
   String _missionTitle = '';
 
+  // 사용 시간 갱신 타이머
   Timer? _timer;
 
-  late DateTime _endTime;
-  late Duration _remainingDuration;
+  // 실제 사용 시간 측정 시작 시각
+  int? _usageStartTime;
+
+  // 일시정지 전까지 누적된 사용 시간
+  int _pausedUsedMilliseconds = 0;
+
+  // 실제 스마트폰 사용 시간
+  int _usedSeconds = 0;
+
+  // 현재까지 누적된 사용 시간(ms)
+  int _totalUsedMilliseconds = 0;
 
   bool _isStarted = false;
   bool _isPaused = false;
@@ -72,14 +83,22 @@ class _TimerScreenState extends State<TimerScreen> {
     return '$minutes분';
   }
 
+  // 남은 시간
+  Duration get _remainingDuration {
+    final remaining = totalDurationSeconds - _usedSeconds;
+
+    return Duration(
+      seconds: remaining.clamp(0, totalDurationSeconds),
+    );
+  }
+
   // 남은 시간 비율
   double get remainingProgress {
     if (totalDurationSeconds <= 0) {
       return 0;
     }
 
-    return (_remainingDuration.inMilliseconds /
-        (totalDurationSeconds * 1000))
+    return (_remainingDuration.inSeconds / totalDurationSeconds)
         .clamp(0.0, 1.0)
         .toDouble();
   }
@@ -103,10 +122,7 @@ class _TimerScreenState extends State<TimerScreen> {
 
   // 남은 시간 표시
   String get formattedRemainingTime {
-    final totalSeconds =
-    (_remainingDuration.inMicroseconds /
-        Duration.microsecondsPerSecond)
-        .ceil();
+    final totalSeconds = _remainingDuration.inSeconds;
 
     final hours = totalSeconds ~/ 3600;
     final minutes = (totalSeconds ~/ 60) % 60;
@@ -125,19 +141,6 @@ class _TimerScreenState extends State<TimerScreen> {
   @override
   void initState() {
     super.initState();
-
-    _remainingDuration = Duration(
-      seconds: totalDurationSeconds,
-    );
-
-    // 현재 시각 갱신
-    // START 버튼을 누르기 전에는 카운트다운하지 않음
-    _timer = Timer.periodic(
-      const Duration(seconds: 1),
-          (_) {
-        _updateTimer();
-      },
-    );
   }
 
   // 미션 시작
@@ -146,13 +149,11 @@ class _TimerScreenState extends State<TimerScreen> {
       return;
     }
 
-    // 키보드 닫기
     FocusScope.of(context).unfocus();
 
     final inputTitle = _missionController.text.trim();
 
     setState(() {
-      // 미션 이름 미입력 시 자동 생성
       _missionTitle = inputTitle.isEmpty
           ? '핸드폰 $limitTimeText만 보기'
           : inputTitle;
@@ -160,52 +161,62 @@ class _TimerScreenState extends State<TimerScreen> {
       _isStarted = true;
       _isPaused = false;
 
-      _remainingDuration = Duration(
-        seconds: totalDurationSeconds,
-      );
+      // START 버튼을 누른 순간부터 사용 시간 측정
+      _usageStartTime = DateTime.now().millisecondsSinceEpoch;
 
-      _endTime = DateTime.now().add(
-        _remainingDuration,
-      );
+      _pausedUsedMilliseconds = 0;
+      _totalUsedMilliseconds = 0;
+      _usedSeconds = 0;
     });
 
-    // START 버튼을 누른 시점을 기준으로 타이머 재설정
+    // 1초마다 실제 사용 시간 갱신
     _timer?.cancel();
 
     _timer = Timer.periodic(
       const Duration(seconds: 1),
-          (_) {
-        _updateTimer();
+      (_) {
+        _loadUsageTime();
       },
     );
 
-    // 추후 Firebase 미션 시작 데이터 저장 연결
+    // 처음 사용 시간 조회
+    _loadUsageTime();
   }
 
-  // 타이머 갱신
-  void _updateTimer() {
-    if (!mounted || _hasFinished) {
+  // 실제 스마트폰 사용 시간 가져오기
+  Future<void> _loadUsageTime() async {
+    if (!_isStarted || _isPaused || _hasFinished) {
       return;
     }
 
-    // 시작 전 또는 일시정지 상태
-    // 현재 휴대폰 시각만 갱신
-    if (!_isStarted || _isPaused) {
-      setState(() {});
+    final startTime = _usageStartTime;
+
+    if (startTime == null) {
       return;
     }
 
-    final difference = _endTime.difference(
-      DateTime.now(),
+    final usageTime = await UsageService.getUsageTimeSince(
+      startTime,
     );
 
-    if (difference <= Duration.zero) {
+    if (!mounted || usageTime == null || _isPaused) {
+      return;
+    }
+
+    // 이전 일시정지 시간 + 현재 사용 시간
+    final totalMilliseconds =
+        _pausedUsedMilliseconds + usageTime;
+
+    final totalSeconds = totalMilliseconds ~/ 1000;
+
+    if (totalSeconds >= totalDurationSeconds) {
       _finishTimer();
       return;
     }
 
     setState(() {
-      _remainingDuration = difference;
+      _totalUsedMilliseconds = totalMilliseconds;
+      _usedSeconds = totalSeconds;
     });
   }
 
@@ -219,10 +230,10 @@ class _TimerScreenState extends State<TimerScreen> {
 
     setState(() {
       _hasFinished = true;
-      _remainingDuration = Duration.zero;
+      _usedSeconds = totalDurationSeconds;
     });
 
-    // 기존 과일 상태 화면으로 이동
+    // 과일 상태 화면으로 이동
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) {
         return;
@@ -246,43 +257,59 @@ class _TimerScreenState extends State<TimerScreen> {
   }
 
   // 일시정지 및 재시작
-  void _togglePause() {
+  Future<void> _togglePause() async {
     if (!_isStarted || _hasFinished) {
       return;
     }
 
     if (_isPaused) {
-      // 재시작
-      _endTime = DateTime.now().add(
-        _remainingDuration,
-      );
-
+      // 다시 시작
       setState(() {
         _isPaused = false;
+
+        // 새로운 측정 시작 시각 설정
+        _usageStartTime =
+            DateTime.now().millisecondsSinceEpoch;
       });
 
       _timer?.cancel();
 
       _timer = Timer.periodic(
         const Duration(seconds: 1),
-            (_) {
-          _updateTimer();
+        (_) {
+          _loadUsageTime();
         },
       );
-    } else {
-      // 일시정지
-      final difference = _endTime.difference(
-        DateTime.now(),
-      );
 
-      if (difference <= Duration.zero) {
-        _finishTimer();
-        return;
+      _loadUsageTime();
+    } else {
+      // 일시정지 전에 마지막 사용 시간 조회
+      final startTime = _usageStartTime;
+
+      if (startTime != null) {
+        final usageTime = await UsageService.getUsageTimeSince(
+          startTime,
+        );
+
+        if (!mounted) return;
+
+        if (usageTime != null) {
+          _totalUsedMilliseconds =
+              _pausedUsedMilliseconds + usageTime;
+
+          _usedSeconds = _totalUsedMilliseconds ~/ 1000;
+        }
       }
 
+      if (!mounted) return;
+
+      _timer?.cancel();
+
       setState(() {
-        _remainingDuration = difference;
         _isPaused = true;
+
+        // 지금까지 사용한 시간을 저장
+        _pausedUsedMilliseconds = _totalUsedMilliseconds;
       });
     }
   }
@@ -323,9 +350,7 @@ class _TimerScreenState extends State<TimerScreen> {
                 color: Color(0xFF29AEEF),
                 size: 23,
               ),
-
               const SizedBox(width: 6),
-
               const Expanded(
                 child: Text(
                   'MY MISSION',
@@ -336,8 +361,6 @@ class _TimerScreenState extends State<TimerScreen> {
                   ),
                 ),
               ),
-
-              // 설정된 제한 시간
               Container(
                 padding: const EdgeInsets.symmetric(
                   horizontal: 12,
@@ -358,10 +381,8 @@ class _TimerScreenState extends State<TimerScreen> {
               ),
             ],
           ),
-
           const SizedBox(height: 10),
 
-          // 타이머 시작 전 미션 이름 입력란
           if (!_isStarted)
             TextField(
               controller: _missionController,
@@ -386,8 +407,7 @@ class _TimerScreenState extends State<TimerScreen> {
                 ),
                 filled: true,
                 fillColor: const Color(0xFFF1F9FF),
-                contentPadding:
-                const EdgeInsets.symmetric(
+                contentPadding: const EdgeInsets.symmetric(
                   horizontal: 16,
                   vertical: 12,
                 ),
@@ -412,7 +432,6 @@ class _TimerScreenState extends State<TimerScreen> {
               ),
             ),
 
-          // 타이머 시작 후 미션 이름 표시
           if (_isStarted)
             Container(
               width: double.infinity,
@@ -467,8 +486,7 @@ class _TimerScreenState extends State<TimerScreen> {
                   child: Container(
                     decoration: BoxDecoration(
                       color: const Color(0xFF8DE855),
-                      borderRadius:
-                      BorderRadius.circular(16),
+                      borderRadius: BorderRadius.circular(16),
                     ),
                   ),
                 ),
@@ -476,7 +494,6 @@ class _TimerScreenState extends State<TimerScreen> {
             ),
           ),
         ),
-
         const SizedBox(width: 16),
 
         // 일시정지 버튼
@@ -486,8 +503,8 @@ class _TimerScreenState extends State<TimerScreen> {
             opacity: !_isStarted
                 ? 0.4
                 : _isPaused
-                ? 0.6
-                : 1,
+                    ? 0.6
+                    : 1,
             child: Image.asset(
               'assets/images/pause_button.png',
               width: 50,
@@ -512,7 +529,6 @@ class _TimerScreenState extends State<TimerScreen> {
           child: Stack(
             alignment: Alignment.center,
             children: [
-              // 기존 고양이 시계 이미지
               Positioned.fill(
                 child: Image.asset(
                   'assets/images/cat_clock.png',
@@ -521,7 +537,6 @@ class _TimerScreenState extends State<TimerScreen> {
                 ),
               ),
 
-              // 주황색 시간 진행 영역
               FractionallySizedBox(
                 widthFactor: 0.70,
                 heightFactor: 0.70,
@@ -532,7 +547,6 @@ class _TimerScreenState extends State<TimerScreen> {
                 ),
               ),
 
-              // 고양이 얼굴
               FractionallySizedBox(
                 widthFactor: 0.265,
                 heightFactor: 0.265,
@@ -549,7 +563,7 @@ class _TimerScreenState extends State<TimerScreen> {
     );
   }
 
-  // 현재 시각 및 남은 시간 카드
+  // 현재 시간 및 남은 시간 카드
   Widget _buildTimeCard() {
     return Container(
       width: 260,
@@ -570,7 +584,6 @@ class _TimerScreenState extends State<TimerScreen> {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          // 남은 시간
           Row(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
@@ -579,9 +592,7 @@ class _TimerScreenState extends State<TimerScreen> {
                 width: 20,
                 height: 20,
               ),
-
               const SizedBox(width: 4),
-
               Text(
                 formattedRemainingTime,
                 style: const TextStyle(
@@ -592,10 +603,7 @@ class _TimerScreenState extends State<TimerScreen> {
               ),
             ],
           ),
-
           const SizedBox(height: 2),
-
-          // 현재 휴대폰 시각
           Text(
             currentClockTime,
             style: const TextStyle(
@@ -605,7 +613,6 @@ class _TimerScreenState extends State<TimerScreen> {
               letterSpacing: -1,
             ),
           ),
-
           const Text(
             'Current Time',
             style: TextStyle(
@@ -615,7 +622,6 @@ class _TimerScreenState extends State<TimerScreen> {
             ),
           ),
 
-          // 일시정지 상태
           if (_isPaused)
             const Padding(
               padding: EdgeInsets.only(top: 4),
@@ -629,7 +635,6 @@ class _TimerScreenState extends State<TimerScreen> {
               ),
             ),
 
-          // 테스트 모드
           if (useTestTimer)
             const Padding(
               padding: EdgeInsets.only(top: 4),
@@ -687,7 +692,6 @@ class _TimerScreenState extends State<TimerScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       resizeToAvoidBottomInset: true,
-
       body: GestureDetector(
         onTap: () {
           FocusScope.of(context).unfocus();
@@ -706,34 +710,29 @@ class _TimerScreenState extends State<TimerScreen> {
           child: SafeArea(
             child: SingleChildScrollView(
               keyboardDismissBehavior:
-              ScrollViewKeyboardDismissBehavior.onDrag,
+                  ScrollViewKeyboardDismissBehavior.onDrag,
               padding: const EdgeInsets.symmetric(
                 horizontal: 20,
                 vertical: 16,
               ),
               child: Column(
                 children: [
-                  // 상단 진행 바
                   _buildProgressBar(),
 
                   const SizedBox(height: 20),
 
-                  // 미션 이름
                   _buildMissionCard(),
 
                   const SizedBox(height: 8),
 
-                  // 고양이 시계
                   _buildCatClock(),
 
                   const SizedBox(height: 8),
 
-                  // 현재 시간 카드
                   _buildTimeCard(),
 
                   const SizedBox(height: 24),
 
-                  // 시작 전에는 START 버튼 표시
                   if (!_isStarted)
                     _buildStartButton(),
 
@@ -788,8 +787,8 @@ class OrangeClockProgressPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(
-      covariant OrangeClockProgressPainter oldDelegate,
-      ) {
+    covariant OrangeClockProgressPainter oldDelegate,
+  ) {
     return oldDelegate.progress != progress;
   }
 }
