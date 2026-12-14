@@ -14,10 +14,10 @@ import 'screens/select_fruit_screen.dart';
 // 2 : 갉아 먹히는 과일 화면
 // 3 : 썩은 과일 화면
 // 4 : 미션 기록 화면
-const int previewStage = 0;
+const int previewStage = 2;
 
 // 개발용 미리보기 과일
-const String previewFruitId = 'apple';
+const String previewFruitId = 'blueberry';
 
 // 2단계 테스트용 오염도
 const int testPollution = 95;

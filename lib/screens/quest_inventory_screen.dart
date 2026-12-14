@@ -26,7 +26,7 @@ class QuestInventoryScreen extends StatelessWidget {
 
   const QuestInventoryScreen({
     super.key,
-    required this.records,
+    this.records = const [],
   });
 
   // 화면 테스트용 임시 데이터
