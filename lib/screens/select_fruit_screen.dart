@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../data/fruit_catalog.dart';
+import '../services/fruit_service.dart';
 import 'time_screen.dart';
 
 class SelectFruitScreen extends StatefulWidget {
@@ -164,9 +165,25 @@ class _SelectFruitScreenState extends State<SelectFruitScreen> {
                   ],
                 ),
                 child: ElevatedButton(
-                  onPressed: () {
-                    final selectedFruit =
-                    fruitCatalog[selectedIndex];
+                  onPressed: () async {
+                    final selectedFruit = fruitCatalog[selectedIndex];
+                    final firebaseService = FirebaseService();
+
+                    final bool isSaved = await firebaseService.saveSelectedFruit(
+                      fruitId: selectedFruit.id,
+                      limitMinutes: selectedFruit.limitMinutes,
+                    );
+
+                    if (!context.mounted) return;
+
+                    if (!isSaved) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(
+                          content: Text('과일 선택 저장에 실패했습니다. 네트워크를 확인해 주세요.'),
+                        ),
+                      );
+                      return;
+                    }
 
                     Navigator.push(
                       context,
