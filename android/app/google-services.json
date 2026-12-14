@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "153434041075",
+    "project_id": "buggie-c0039",
+    "storage_bucket": "buggie-c0039.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:153434041075:android:4b3c9e8e8ff3926bc8e586",
+        "android_client_info": {
+          "package_name": "com.example.buggie"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBVsRYSMidfIz7xLc2ZI5yDOyPVqSEIhaA"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

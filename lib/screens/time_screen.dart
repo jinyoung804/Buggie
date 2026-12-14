@@ -4,6 +4,7 @@ import 'dart:math';
 import 'package:flutter/material.dart';
 
 import '../models/fruit.dart';
+import '../services/fruit_service.dart';
 import 'fruit_status_screen.dart';
 
 class TimerScreen extends StatefulWidget {
@@ -24,6 +25,8 @@ class _TimerScreenState extends State<TimerScreen> {
   // false : 과일별 실제 제한 시간
   static const bool useTestTimer = true;
   static const int testTimerSeconds = 30;
+
+  final FirebaseService _firebaseService = FirebaseService();
 
   // 미션 이름 입력 컨트롤러
   final TextEditingController _missionController =
@@ -141,13 +144,34 @@ class _TimerScreenState extends State<TimerScreen> {
   }
 
   // 미션 시작
-  void _startMission() {
+  Future<void> _startMission() async {
     if (_isStarted || _hasFinished) {
       return;
     }
 
     // 키보드 닫기
     FocusScope.of(context).unfocus();
+
+    // 테스트 모드일 때는 테스트 시간 기준(초 -> 분 올림), 아니면 과일 제한 시간
+    final int effectiveLimitMinutes = useTestTimer
+        ? (testTimerSeconds / 60).ceil()
+        : widget.fruit.limitMinutes;
+
+    final bool isStartedSaved = await _firebaseService.saveTimerStart(
+      fruitId: widget.fruit.id,
+      limitMinutes: effectiveLimitMinutes,
+    );
+
+    if (!mounted) return;
+
+    if (!isStartedSaved) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('타이머 시작 저장에 실패했습니다. 다시 시도해 주세요.'),
+        ),
+      );
+      return;
+    }
 
     final inputTitle = _missionController.text.trim();
 
@@ -178,8 +202,6 @@ class _TimerScreenState extends State<TimerScreen> {
         _updateTimer();
       },
     );
-
-    // 추후 Firebase 미션 시작 데이터 저장 연결
   }
 
   // 타이머 갱신
@@ -210,7 +232,7 @@ class _TimerScreenState extends State<TimerScreen> {
   }
 
   // 타이머 종료
-  void _finishTimer() {
+  Future<void> _finishTimer() async {
     if (_hasFinished || !mounted) {
       return;
     }
@@ -221,6 +243,13 @@ class _TimerScreenState extends State<TimerScreen> {
       _hasFinished = true;
       _remainingDuration = Duration.zero;
     });
+
+    // DB에도 타이머 종료(isTimerRunning: false) 상태 기록
+    await _firebaseService.stopTimer();
+
+    if (!mounted) {
+      return;
+    }
 
     // 기존 과일 상태 화면으로 이동
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -246,13 +275,16 @@ class _TimerScreenState extends State<TimerScreen> {
   }
 
   // 일시정지 및 재시작
-  void _togglePause() {
+  Future<void> _togglePause() async {
     if (!_isStarted || _hasFinished) {
       return;
     }
 
     if (_isPaused) {
       // 재시작
+      await _firebaseService.resumeTimer();
+      if (!mounted) return;
+
       _endTime = DateTime.now().add(
         _remainingDuration,
       );
@@ -279,6 +311,9 @@ class _TimerScreenState extends State<TimerScreen> {
         _finishTimer();
         return;
       }
+
+      await _firebaseService.pauseTimer();
+      if (!mounted) return;
 
       setState(() {
         _remainingDuration = difference;
