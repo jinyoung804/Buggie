@@ -23,7 +23,7 @@ class UsageStatsHelper(private val context: Context) {
         return mode == AppOpsManager.MODE_ALLOWED
     }
 
-    // 과일을 선택한 시점부터 화면이 켜져 있는 동안의 앱 사용 시간 계산
+    // 스마트폰 사용 시간 계산
     fun getUsageTimeSince(startTime: Long): Long {
 
         val endTime = System.currentTimeMillis()
@@ -32,31 +32,24 @@ class UsageStatsHelper(private val context: Context) {
             context.getSystemService(Context.USAGE_STATS_SERVICE)
                     as UsageStatsManager
 
-        // 시작 시간보다 24시간 전부터 이벤트를 조회
-        // 시작 시점에 이미 사용 중이던 앱과 화면 상태를 확인하기 위함
-        val queryStartTime = maxOf(
-            0L,
-            startTime - 24 * 60 * 60 * 1000L
-        )
-
         val events = usageStatsManager.queryEvents(
-            queryStartTime,
+            startTime,
             endTime
         )
 
         val event = android.app.usage.UsageEvents.Event()
 
-        // 현재 화면이 켜져 있는지 확인
+        // 화면이 켜져 있는지 확인
         var screenInteractive = true
 
-        // 현재 사용 중인 앱의 액티비티 개수
-        val activeActivities = mutableMapOf<String, Int>()
+        // 잠금 화면인지 확인
+        var keyguardShowing = false
 
-        // 실제 사용 시간 합계
+        // START를 누른 순간 Buggie 화면에 있다고 가정
+        var currentPackage: String? = context.packageName
+
         var totalUsageTime = 0L
-
-        // 마지막 이벤트 시간
-        var lastEventTime = queryStartTime
+        var lastEventTime = startTime
 
         while (events.hasNextEvent()) {
 
@@ -64,31 +57,53 @@ class UsageStatsHelper(private val context: Context) {
 
             val eventTime = event.timeStamp
 
-            // 이전 이벤트부터 현재 이벤트까지의 시간 계산
-            if (screenInteractive && activeActivities.isNotEmpty()) {
+            // 이전 이벤트부터 현재 이벤트까지 시간 계산
+            val isLauncher =
+                currentPackage == "com.google.android.apps.nexuslauncher"
 
-                val countStartTime = maxOf(
-                    lastEventTime,
-                    startTime
-                )
+            if (
+                screenInteractive &&
+                !keyguardShowing &&
+                currentPackage != null &&
+                !isLauncher
+            ) {
+                val countStartTime = maxOf(lastEventTime, startTime)
 
                 if (eventTime > countStartTime) {
                     totalUsageTime += eventTime - countStartTime
                 }
             }
 
-            // 화면이 켜진 경우
-            if (event.eventType ==
+            // 화면 켜짐
+            if (
+                event.eventType ==
                 android.app.usage.UsageEvents.Event.SCREEN_INTERACTIVE
             ) {
                 screenInteractive = true
             }
 
-            // 화면이 꺼진 경우
-            if (event.eventType ==
+            // 화면 꺼짐
+            if (
+                event.eventType ==
                 android.app.usage.UsageEvents.Event.SCREEN_NON_INTERACTIVE
             ) {
                 screenInteractive = false
+            }
+
+            // 잠금 화면 표시
+            if (
+                event.eventType ==
+                android.app.usage.UsageEvents.Event.KEYGUARD_SHOWN
+            ) {
+                keyguardShowing = true
+            }
+
+            // 잠금 화면 해제
+            if (
+                event.eventType ==
+                android.app.usage.UsageEvents.Event.KEYGUARD_HIDDEN
+            ) {
+                keyguardShowing = false
             }
 
             val packageName = event.packageName
@@ -115,39 +130,32 @@ class UsageStatsHelper(private val context: Context) {
                                 android.app.usage.UsageEvents.Event.MOVE_TO_BACKGROUND
                     }
 
-                // Buggie와 홈 화면은 사용 시간에서 제외
-                val isExcluded =
-                    packageName == context.packageName ||
-                            packageName == "com.google.android.apps.nexuslauncher"
-
-                // 앱이 화면에 나타난 경우
-                if (isForeground && !isExcluded) {
-                    activeActivities[packageName] =
-                        (activeActivities[packageName] ?: 0) + 1
+                if (isForeground) {
+                    currentPackage = packageName
                 }
 
-                if (isBackground && !isExcluded) {
-                    val count =
-                        (activeActivities[packageName] ?: 0) - 1
-
-                    if (count <= 0) {
-                        activeActivities.remove(packageName)
-                    } else {
-                        activeActivities[packageName] = count
-                    }
+                if (
+                    isBackground &&
+                    currentPackage == packageName
+                ) {
+                    currentPackage = null
                 }
             }
 
             lastEventTime = eventTime
         }
 
-        // 마지막 이벤트 이후 현재까지의 시간 계산
-        if (screenInteractive && activeActivities.isNotEmpty()) {
+        // 마지막 이벤트부터 현재까지 시간 계산
+        val isLauncher =
+            currentPackage == "com.google.android.apps.nexuslauncher"
 
-            val countStartTime = maxOf(
-                lastEventTime,
-                startTime
-            )
+        if (
+            screenInteractive &&
+            !keyguardShowing &&
+            currentPackage != null &&
+            !isLauncher
+        ) {
+            val countStartTime = maxOf(lastEventTime, startTime)
 
             if (endTime > countStartTime) {
                 totalUsageTime += endTime - countStartTime

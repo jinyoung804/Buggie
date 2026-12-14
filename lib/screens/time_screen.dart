@@ -21,17 +21,8 @@ class TimerScreen extends StatefulWidget {
 
 class _TimerScreenState extends State<TimerScreen> {
   // 개발용 테스트 설정
-  // true : 30초 테스트
-  // false : 과일별 실제 제한 시간
-  static const bool useTestTimer = true;
+  static const bool useTestTimer = false;
   static const int testTimerSeconds = 30;
-
-  // 미션 이름 입력 컨트롤러
-  final TextEditingController _missionController =
-      TextEditingController();
-
-  // 사용자가 입력한 미션 이름
-  String _missionTitle = '';
 
   // 사용 시간 갱신 타이머
   Timer? _timer;
@@ -45,12 +36,15 @@ class _TimerScreenState extends State<TimerScreen> {
   // 실제 스마트폰 사용 시간
   int _usedSeconds = 0;
 
-  // 현재까지 누적된 사용 시간(ms)
+  // 현재까지 누적된 사용 시간
   int _totalUsedMilliseconds = 0;
 
   bool _isStarted = false;
   bool _isPaused = false;
   bool _hasFinished = false;
+
+  // 사용 시간 조회 중복 실행 방지
+  bool _isLoadingUsageTime = false;
 
   // 전체 타이머 시간
   int get totalDurationSeconds {
@@ -149,15 +143,7 @@ class _TimerScreenState extends State<TimerScreen> {
       return;
     }
 
-    FocusScope.of(context).unfocus();
-
-    final inputTitle = _missionController.text.trim();
-
     setState(() {
-      _missionTitle = inputTitle.isEmpty
-          ? '핸드폰 $limitTimeText만 보기'
-          : inputTitle;
-
       _isStarted = true;
       _isPaused = false;
 
@@ -174,7 +160,7 @@ class _TimerScreenState extends State<TimerScreen> {
 
     _timer = Timer.periodic(
       const Duration(seconds: 1),
-      (_) {
+          (_) {
         _loadUsageTime();
       },
     );
@@ -185,7 +171,10 @@ class _TimerScreenState extends State<TimerScreen> {
 
   // 실제 스마트폰 사용 시간 가져오기
   Future<void> _loadUsageTime() async {
-    if (!_isStarted || _isPaused || _hasFinished) {
+    if (!_isStarted ||
+        _isPaused ||
+        _hasFinished ||
+        _isLoadingUsageTime) {
       return;
     }
 
@@ -195,29 +184,40 @@ class _TimerScreenState extends State<TimerScreen> {
       return;
     }
 
-    final usageTime = await UsageService.getUsageTimeSince(
-      startTime,
-    );
+    // 이미 조회 중이면 중복 실행하지 않음
+    _isLoadingUsageTime = true;
 
-    if (!mounted || usageTime == null || _isPaused) {
-      return;
+    try {
+      final usageTime = await UsageService.getUsageTimeSince(
+        startTime,
+      );
+
+      if (!mounted || _isPaused || _hasFinished) {
+        return;
+      }
+
+      if (usageTime == null) {
+        return;
+      }
+
+      // 이전에 사용한 시간 + 현재 사용 시간
+      final totalMilliseconds =
+          _pausedUsedMilliseconds + usageTime;
+
+      final totalSeconds = totalMilliseconds ~/ 1000;
+
+      if (totalSeconds >= totalDurationSeconds) {
+        _finishTimer();
+        return;
+      }
+
+      setState(() {
+        _totalUsedMilliseconds = totalMilliseconds;
+        _usedSeconds = totalSeconds;
+      });
+    } finally {
+      _isLoadingUsageTime = false;
     }
-
-    // 이전 일시정지 시간 + 현재 사용 시간
-    final totalMilliseconds =
-        _pausedUsedMilliseconds + usageTime;
-
-    final totalSeconds = totalMilliseconds ~/ 1000;
-
-    if (totalSeconds >= totalDurationSeconds) {
-      _finishTimer();
-      return;
-    }
-
-    setState(() {
-      _totalUsedMilliseconds = totalMilliseconds;
-      _usedSeconds = totalSeconds;
-    });
   }
 
   // 타이머 종료
@@ -231,6 +231,7 @@ class _TimerScreenState extends State<TimerScreen> {
     setState(() {
       _hasFinished = true;
       _usedSeconds = totalDurationSeconds;
+      _totalUsedMilliseconds = totalDurationSeconds * 1000;
     });
 
     // 과일 상태 화면으로 이동
@@ -244,7 +245,7 @@ class _TimerScreenState extends State<TimerScreen> {
         MaterialPageRoute(
           settings: RouteSettings(
             arguments: {
-              'title': _missionTitle,
+              'title': '핸드폰 $limitTimeText만 보기',
               'limitSeconds': totalDurationSeconds,
             },
           ),
@@ -276,14 +277,21 @@ class _TimerScreenState extends State<TimerScreen> {
 
       _timer = Timer.periodic(
         const Duration(seconds: 1),
-        (_) {
+            (_) {
           _loadUsageTime();
         },
       );
 
       _loadUsageTime();
     } else {
-      // 일시정지 전에 마지막 사용 시간 조회
+      // 먼저 타이머 중지
+      _timer?.cancel();
+
+      setState(() {
+        _isPaused = true;
+      });
+
+      // 일시정지 전 마지막 사용 시간 조회
       final startTime = _usageStartTime;
 
       if (startTime != null) {
@@ -296,163 +304,60 @@ class _TimerScreenState extends State<TimerScreen> {
         if (usageTime != null) {
           _totalUsedMilliseconds =
               _pausedUsedMilliseconds + usageTime;
-
-          _usedSeconds = _totalUsedMilliseconds ~/ 1000;
         }
       }
 
       if (!mounted) return;
 
-      _timer?.cancel();
-
       setState(() {
-        _isPaused = true;
-
-        // 지금까지 사용한 시간을 저장
+        // 지금까지 사용한 시간 저장
         _pausedUsedMilliseconds = _totalUsedMilliseconds;
+        _usedSeconds = _totalUsedMilliseconds ~/ 1000;
       });
+
+      if (_usedSeconds >= totalDurationSeconds) {
+        _finishTimer();
+      }
     }
   }
 
   @override
   void dispose() {
     _timer?.cancel();
-    _missionController.dispose();
-
     super.dispose();
   }
 
-  // 미션 이름 입력 카드
-  Widget _buildMissionCard() {
+  // 상단 로고
+  Widget _buildHeader() {
     return Container(
       width: double.infinity,
-      padding: const EdgeInsets.symmetric(
-        horizontal: 20,
-        vertical: 14,
-      ),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(24),
-        boxShadow: const [
-          BoxShadow(
-            color: Color(0xFF43A3E2),
-            offset: Offset(0, 6),
-          ),
-        ],
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+      height: 55,
+      color: const Color(0xFF29AEEF),
+      child: Row(
         children: [
-          Row(
-            children: [
-              const Icon(
-                Icons.flag_rounded,
-                color: Color(0xFF29AEEF),
-                size: 23,
+          const SizedBox(width: 50),
+
+          Expanded(
+            child: Center(
+              child: Image.asset(
+                'assets/images/logo.png',
+                width: 200,
+                height: 60,
+                fit: BoxFit.contain,
               ),
-              const SizedBox(width: 6),
-              const Expanded(
-                child: Text(
-                  'MY MISSION',
-                  style: TextStyle(
-                    color: Color(0xFF29AEEF),
-                    fontSize: 18,
-                    fontWeight: FontWeight.w900,
-                  ),
-                ),
-              ),
-              Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 12,
-                  vertical: 5,
-                ),
-                decoration: BoxDecoration(
-                  color: const Color(0xFFE1F4FF),
-                  borderRadius: BorderRadius.circular(20),
-                ),
-                child: Text(
-                  limitTimeText,
-                  style: const TextStyle(
-                    color: Color(0xFF29AEEF),
-                    fontSize: 13,
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-              ),
-            ],
+            ),
           ),
-          const SizedBox(height: 10),
 
-          if (!_isStarted)
-            TextField(
-              controller: _missionController,
-              maxLength: 20,
-              maxLines: 1,
-              textInputAction: TextInputAction.done,
-              cursorColor: const Color(0xFF29AEEF),
-              onSubmitted: (_) {
-                FocusScope.of(context).unfocus();
-              },
-              style: const TextStyle(
-                fontSize: 16,
-                fontWeight: FontWeight.w600,
-                color: Color(0xFF444444),
-              ),
-              decoration: InputDecoration(
-                hintText: '미션 이름을 입력해 주세요',
-                hintStyle: const TextStyle(
-                  fontSize: 15,
-                  color: Color(0xFF9BBBCF),
-                  fontWeight: FontWeight.w500,
-                ),
-                filled: true,
-                fillColor: const Color(0xFFF1F9FF),
-                contentPadding: const EdgeInsets.symmetric(
-                  horizontal: 16,
-                  vertical: 12,
-                ),
-                counterStyle: const TextStyle(
-                  color: Color(0xFF9BBBCF),
-                  fontSize: 11,
-                ),
-                enabledBorder: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(15),
-                  borderSide: const BorderSide(
-                    color: Color(0xFFD7EFFF),
-                    width: 1.5,
-                  ),
-                ),
-                focusedBorder: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(15),
-                  borderSide: const BorderSide(
-                    color: Color(0xFF29AEEF),
-                    width: 2,
-                  ),
-                ),
-              ),
+          IconButton(
+            onPressed: () {},
+            icon: const Icon(
+              Icons.menu,
+              color: Colors.white,
+              size: 32,
             ),
+          ),
 
-          if (_isStarted)
-            Container(
-              width: double.infinity,
-              padding: const EdgeInsets.symmetric(
-                horizontal: 14,
-                vertical: 12,
-              ),
-              decoration: BoxDecoration(
-                color: const Color(0xFFF1F9FF),
-                borderRadius: BorderRadius.circular(15),
-              ),
-              child: Text(
-                _missionTitle,
-                textAlign: TextAlign.center,
-                style: const TextStyle(
-                  color: Color(0xFF299BF2),
-                  fontSize: 17,
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-            ),
+          const SizedBox(width: 8),
         ],
       ),
     );
@@ -494,6 +399,7 @@ class _TimerScreenState extends State<TimerScreen> {
             ),
           ),
         ),
+
         const SizedBox(width: 16),
 
         // 일시정지 버튼
@@ -503,8 +409,8 @@ class _TimerScreenState extends State<TimerScreen> {
             opacity: !_isStarted
                 ? 0.4
                 : _isPaused
-                    ? 0.6
-                    : 1,
+                ? 0.6
+                : 1,
             child: Image.asset(
               'assets/images/pause_button.png',
               width: 50,
@@ -584,40 +490,50 @@ class _TimerScreenState extends State<TimerScreen> {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
+          // 현재 시간 + 시계 아이콘
           Row(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              Image.asset(
-                'assets/images/clock.png',
-                width: 20,
-                height: 20,
+              const Icon(
+                Icons.access_time,
+                color: Color(0xFF51C0FF),
+                size: 15,
               ),
-              const SizedBox(width: 4),
+
+              const SizedBox(width: 5),
+
               Text(
-                formattedRemainingTime,
+                currentClockTime,
                 style: const TextStyle(
                   color: Color(0xFF51C0FF),
-                  fontSize: 14,
+                  fontSize: 20,
                   fontWeight: FontWeight.bold,
                 ),
               ),
             ],
           ),
-          const SizedBox(height: 2),
+
+          const SizedBox(height: 8),
+
+          // 남은 시간
           Text(
-            currentClockTime,
+            formattedRemainingTime,
             style: const TextStyle(
               color: Color(0xFF2FA2FF),
-              fontSize: 48,
+              fontSize: 42,
               fontWeight: FontWeight.w900,
               letterSpacing: -1,
             ),
           ),
+
+          const SizedBox(height: 4),
+
+          // Timer 글자
           const Text(
-            'Current Time',
+            'Timer',
             style: TextStyle(
               color: Color(0xFF75C7FF),
-              fontSize: 14,
+              fontSize: 12,
               fontWeight: FontWeight.w600,
             ),
           ),
@@ -692,54 +608,56 @@ class _TimerScreenState extends State<TimerScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       resizeToAvoidBottomInset: true,
-      body: GestureDetector(
-        onTap: () {
-          FocusScope.of(context).unfocus();
-        },
-        child: Container(
-          width: double.infinity,
-          height: double.infinity,
-          decoration: const BoxDecoration(
-            image: DecorationImage(
-              image: AssetImage(
-                'assets/images/time_screen_background.png',
-              ),
-              fit: BoxFit.cover,
+      body: Container(
+        width: double.infinity,
+        height: double.infinity,
+        decoration: const BoxDecoration(
+          image: DecorationImage(
+            image: AssetImage(
+              'assets/images/time_screen_background.png',
             ),
+            fit: BoxFit.cover,
           ),
-          child: SafeArea(
-            child: SingleChildScrollView(
-              keyboardDismissBehavior:
-                  ScrollViewKeyboardDismissBehavior.onDrag,
-              padding: const EdgeInsets.symmetric(
-                horizontal: 20,
-                vertical: 16,
+        ),
+        child: SafeArea(
+          child: Column(
+            children: [
+              // 상단 파란색 로고 영역
+              _buildHeader(),
+
+              Expanded(
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 20,
+                    vertical: 20,
+                  ),
+                  child: Column(
+                    children: [
+                      // 진행 바
+                      _buildProgressBar(),
+
+                      const SizedBox(height: 20),
+
+                      // 고양이 시계
+                      _buildCatClock(),
+
+                      const SizedBox(height: 16),
+
+                      // 현재 시간 및 남은 시간
+                      _buildTimeCard(),
+
+                      const SizedBox(height: 24),
+
+                      // 시작 버튼
+                      if (!_isStarted)
+                        _buildStartButton(),
+
+                      const SizedBox(height: 20),
+                    ],
+                  ),
+                ),
               ),
-              child: Column(
-                children: [
-                  _buildProgressBar(),
-
-                  const SizedBox(height: 20),
-
-                  _buildMissionCard(),
-
-                  const SizedBox(height: 8),
-
-                  _buildCatClock(),
-
-                  const SizedBox(height: 8),
-
-                  _buildTimeCard(),
-
-                  const SizedBox(height: 24),
-
-                  if (!_isStarted)
-                    _buildStartButton(),
-
-                  const SizedBox(height: 20),
-                ],
-              ),
-            ),
+            ],
           ),
         ),
       ),
@@ -787,8 +705,8 @@ class OrangeClockProgressPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(
-    covariant OrangeClockProgressPainter oldDelegate,
-  ) {
+      covariant OrangeClockProgressPainter oldDelegate,
+      ) {
     return oldDelegate.progress != progress;
   }
 }
