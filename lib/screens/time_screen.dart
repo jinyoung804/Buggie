@@ -244,34 +244,32 @@ class _TimerScreenState extends State<TimerScreen> {
       _remainingDuration = Duration.zero;
     });
 
-    // DB에도 타이머 종료(isTimerRunning: false) 상태 기록
-    await _firebaseService.stopTimer();
+    // DB에도 타이머 종료(isTimerRunning: false) 상태 기록 (오류/지연 시에도 화면 이동 보장)
+    try {
+      await _firebaseService.stopTimer().timeout(const Duration(seconds: 3));
+    } catch (e) {
+      debugPrint('stopTimer 오류: $e');
+    }
 
     if (!mounted) {
       return;
     }
 
-    // 기존 과일 상태 화면으로 이동
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) {
-        return;
-      }
-
-      Navigator.pushReplacement(
-        context,
-        MaterialPageRoute(
-          settings: RouteSettings(
-            arguments: {
-              'title': _missionTitle,
-              'limitSeconds': totalDurationSeconds,
-            },
-          ),
-          builder: (context) => FruitStatusScreen(
-            fruit: widget.fruit,
-          ),
+    // 기존 과일 상태 화면으로 즉시 이동
+    Navigator.pushReplacement(
+      context,
+      MaterialPageRoute(
+        settings: RouteSettings(
+          arguments: {
+            'title': _missionTitle,
+            'limitSeconds': totalDurationSeconds,
+          },
         ),
-      );
-    });
+        builder: (context) => FruitStatusScreen(
+          fruit: widget.fruit,
+        ),
+      ),
+    );
   }
 
   // 일시정지 및 재시작

@@ -98,7 +98,7 @@ class FirebaseService {
       final docRef = _currentFruitDoc();
       if (docRef == null) return false;
 
-      final Map data = {
+      final data = <String, dynamic>{
         'startTime': FieldValue.serverTimestamp(),
         'pausedAt': null,
         'totalPausedSeconds': 0,
@@ -198,7 +198,7 @@ class FirebaseService {
     }
   }
 
-  /// 6-1. 현재 과일 상태 및 손상 진행률만 조회 (데이터 없으면 'healthy', 0.0 기본값 반환)
+  /// 6-1. 현재 과일 상태 및 손상 진행률만 조회
   Future getFruitState() async {
     try {
       final docRef = _currentFruitDoc();
@@ -222,7 +222,7 @@ class FirebaseService {
     }
   }
 
-  /// 6-2. 타이머 종료 상태 저장 (완료 또는 시간 초과 종료 시)
+  /// 6-2. 타이머 종료 상태 저장
   Future stopTimer() async {
     try {
       final docRef = _currentFruitDoc();
@@ -270,6 +270,7 @@ class FirebaseService {
     }
     return docRef.snapshots().map((snapshot) => snapshot.data());
   }
+
   /// 사용자별 미션 기록 컬렉션 참조 (users/{uid}/missions)
   CollectionReference? _missionsCollection() {
     final uid = getCurrentUserUid();
@@ -332,5 +333,52 @@ class FirebaseService {
       debugPrint('[FirebaseService] getMissionHistory 오류: $e');
       return [];
     }
+  }
+
+  Map calculateFruitStatus({
+    required int totalElapsedSeconds,
+    required int limitSeconds,
+  }) {
+    if (limitSeconds <= 0) {
+      return {
+        'fruitState': 1,
+        'stateName': 'healthy',
+        'pollution': 0,
+        'damageProgress': 0.0,
+      };
+    }
+
+    final int overtimeSeconds =
+    (totalElapsedSeconds - limitSeconds).clamp(0, 999999999);
+
+    if (overtimeSeconds <= 0) {
+      return {
+        'fruitState': 1,
+        'stateName': 'healthy',
+        'pollution': 0,
+        'damageProgress': 0.0,
+      };
+    }
+
+    final double halfLimitSeconds = limitSeconds * 0.5;
+    final int pollution = ((overtimeSeconds / halfLimitSeconds) * 100)
+        .round()
+        .clamp(0, 100);
+
+    if (pollution >= 100) {
+      return {
+        'fruitState': 3,
+        'stateName': 'damaged',
+        'pollution': 100,
+        'damageProgress': 1.0,
+      };
+    }
+
+    return {
+      'fruitState': 2,
+      'stateName': 'eating',
+      'pollution': pollution,
+      'damageProgress': pollution / 100.0,
+    };
   }
 }

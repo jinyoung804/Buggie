@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
 
 import 'firebase_options.dart';
 import 'data/fruit_catalog.dart';
@@ -135,12 +136,98 @@ class _RestoreSessionScreen extends StatelessWidget {
     );
   }
 
+  Future<Widget> _resolveInitialScreen() async {
+    final firebaseService = fruit_db.FirebaseService();
+    final data = await firebaseService.getCurrentFruit();
+
+    // 1. 저장된 과일 데이터가 없으면 과일 선택 화면으로 이동
+    if (data == null || data['fruitId'] == null) {
+      return const SelectFruitScreen();
+    }
+
+    final Fruit savedFruit = _findFruitById(data['fruitId'] as String?);
+    final bool isTimerRunning = data['isTimerRunning'] == true;
+    final Timestamp? pausedAt = data['pausedAt'] as Timestamp?;
+    final Timestamp? startTime = data['startTime'] as Timestamp?;
+    final int totalPausedSeconds =
+        (data['totalPausedSeconds'] as num?)?.toInt() ?? 0;
+
+    // DB에 저장된 제한 시간(분) 우선 사용, 없으면 과일 기본 제한 시간
+    final int limitMinutes =
+        (data['limitMinutes'] as num?)?.toInt() ?? savedFruit.limitMinutes;
+    final int limitSeconds = limitMinutes * 60;
+
+    // 2. 타이머가 진행 중이거나 일시정지 상태인 경우
+    if (isTimerRunning || pausedAt != null) {
+      if (startTime != null) {
+        final DateTime endPoint =
+        pausedAt != null ? pausedAt.toDate() : DateTime.now();
+        final int elapsedSeconds = endPoint
+            .difference(startTime.toDate())
+            .inSeconds -
+            totalPausedSeconds;
+
+        // 제한 시간을 초과(실패)했다면 계산된 오염도에 맞춰 즉시 과일 상태 화면으로 내보냄
+        if (elapsedSeconds > limitSeconds) {
+          final status = firebaseService.calculateFruitStatus(
+            totalElapsedSeconds: elapsedSeconds,
+            limitSeconds: limitSeconds,
+          );
+
+          final String stateName = status['stateName'] as String;
+          final int pollution = status['pollution'] as int;
+          final double damageProgress = status['damageProgress'] as double;
+
+          await firebaseService.stopTimer();
+          await firebaseService.updateFruitState(
+            fruitState: stateName,
+            damageProgress: damageProgress,
+          );
+
+          if (stateName == 'damaged') {
+            return DamagedStatusScreen(fruit: savedFruit);
+          }
+          return EatingStatusScreen(
+            fruit: savedFruit,
+            pollution: pollution,
+          );
+        }
+      }
+
+      // 제한 시간 이내라면 타이머 화면으로 복구
+      return TimerScreen(fruit: savedFruit);
+    }
+
+    // 3. 이미 종료된 상태라면 저장된 마지막 과일 상태 화면으로 복구
+    if (startTime != null) {
+      final String fruitState = (data['fruitState'] as String?) ?? 'healthy';
+      final double damageProgress =
+          (data['damageProgress'] as num?)?.toDouble() ?? 0.0;
+      final int pollutionPercent =
+      (damageProgress * 100).round().clamp(0, 100);
+
+      switch (fruitState) {
+        case 'damaged':
+          return DamagedStatusScreen(fruit: savedFruit);
+        case 'eating':
+          return EatingStatusScreen(
+            fruit: savedFruit,
+            pollution: pollutionPercent,
+          );
+        case 'healthy':
+        default:
+          return FruitStatusScreen(fruit: savedFruit);
+      }
+    }
+
+    // 과일만 선택해 두고 아직 타이머 시작 전인 경우
+    return TimerScreen(fruit: savedFruit);
+  }
+
   @override
   Widget build(BuildContext context) {
-    final firebaseService = fruit_db.FirebaseService();;
-
-    return FutureBuilder(
-      future: firebaseService.getCurrentFruit(),
+    return FutureBuilder<Widget>(
+      future: _resolveInitialScreen(),
       builder: (context, snapshot) {
         if (snapshot.connectionState == ConnectionState.waiting) {
           return const Scaffold(
@@ -151,47 +238,7 @@ class _RestoreSessionScreen extends StatelessWidget {
           );
         }
 
-        final data = snapshot.data as Map<String, dynamic>?;
-
-        // 1. 저장된 과일 데이터가 없으면 과일 선택 화면으로 이동
-        if (data == null || data['fruitId'] == null) {
-          return const SelectFruitScreen();
-        }
-
-        final Fruit savedFruit = _findFruitById(data['fruitId'] as String?);
-        final bool isTimerRunning = data['isTimerRunning'] == true;
-        final bool isPaused = data['pausedAt'] != null;
-        final bool hasStartedBefore = data['startTime'] != null;
-
-        // 2. 타이머가 진행 중(실행 중 또는 일시정지 상태)이면 타이머 화면으로 복구
-        if (isTimerRunning || isPaused) {
-          return TimerScreen(fruit: savedFruit);
-        }
-
-        // 3. 타이머가 종료된 상태라면 저장된 마지막 과일 상태(fruitState, damageProgress) 화면으로 복구
-        if (hasStartedBefore) {
-          final String fruitState = (data['fruitState'] as String?) ?? 'healthy';
-          final double damageProgress =
-              (data['damageProgress'] as num?)?.toDouble() ?? 0.0;
-          final int pollutionPercent =
-          (damageProgress * 100).round().clamp(0, 100);
-
-          switch (fruitState) {
-            case 'damaged':
-              return DamagedStatusScreen(fruit: savedFruit);
-            case 'eating':
-              return EatingStatusScreen(
-                fruit: savedFruit,
-                pollution: pollutionPercent,
-              );
-            case 'healthy':
-            default:
-              return FruitStatusScreen(fruit: savedFruit);
-          }
-        }
-
-        // 과일만 선택해 두고 아직 타이머 시작 전인 경우
-        return TimerScreen(fruit: savedFruit);
+        return snapshot.data ?? const SelectFruitScreen();
       },
     );
   }
