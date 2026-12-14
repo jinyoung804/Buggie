@@ -6,7 +6,7 @@ import 'package:firebase_core/firebase_core.dart';
 import 'firebase_options.dart';
 import 'data/fruit_catalog.dart';
 import 'models/fruit.dart';
-import 'services/fruit_service.dart';
+import 'services/fruit_service.dart' as fruit_db;
 
 import 'screens/fruit_status_screen.dart';
 import 'screens/eating_status_screen.dart';
@@ -137,7 +137,7 @@ class _RestoreSessionScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final firebaseService = FirebaseService();
+    final firebaseService = fruit_db.FirebaseService();;
 
     return FutureBuilder(
       future: firebaseService.getCurrentFruit(),
