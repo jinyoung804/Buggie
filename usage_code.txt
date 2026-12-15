@@ -1,0 +1,47 @@
+﻿import 'package:flutter/services.dart';
+
+class UsageService {
+  // Kotlin怨??곌껐?섎뒗 MethodChannel
+  static const MethodChannel _channel =
+  MethodChannel('com.buggie/overlay');
+
+  // ?ъ슜 ?뺣낫 ?묎렐 沅뚰븳 ?뺤씤
+  static Future<bool> checkUsagePermission() async {
+    try {
+      final bool result =
+      await _channel.invokeMethod('checkUsagePermission');
+
+      return result;
+    } on PlatformException catch (e) {
+      print('沅뚰븳 ?뺤씤 ?ㅻ쪟: ${e.message}');
+      return false;
+    }
+  }
+
+  // ?ъ슜 ?뺣낫 ?묎렐 沅뚰븳 ?ㅼ젙 ?붾㈃ ?닿린
+  static Future<void> requestUsagePermission() async {
+    try {
+      await _channel.invokeMethod('requestUsagePermission');
+    } on PlatformException catch (e) {
+      print('沅뚰븳 ?ㅼ젙 ?붾㈃ ?대룞 ?ㅻ쪟: ${e.message}');
+    }
+  }
+
+  // 怨쇱씪 ?좏깮 ?쒖젏遺???ㅻ쭏?명룿 ?ъ슜 ?쒓컙 媛?몄삤湲?
+  static Future<int?> getUsageTimeSince(int startTime) async {
+    try {
+      final int? usageTime =
+      await _channel.invokeMethod<int>(
+        'getUsageTimeSince',
+        {
+          'startTime': startTime,
+        },
+      );
+
+      return usageTime;
+    } on PlatformException catch (e) {
+      print('?ъ슜 ?쒓컙 議고쉶 ?ㅻ쪟: ${e.message}');
+      return null;
+    }
+  }
+}

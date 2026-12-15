@@ -98,7 +98,7 @@ class FirebaseService {
       final docRef = _currentFruitDoc();
       if (docRef == null) return false;
 
-      final Map data = {
+      final Map<String, dynamic> data = {
         'startTime': FieldValue.serverTimestamp(),
         'pausedAt': null,
         'totalPausedSeconds': 0,

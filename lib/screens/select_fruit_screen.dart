@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../data/fruit_catalog.dart';
+import '../services/fruit_service.dart';
 import 'time_screen.dart';
 
 class SelectFruitScreen extends StatefulWidget {
@@ -78,7 +79,7 @@ class _SelectFruitScreenState extends State<SelectFruitScreen> {
               physics: const NeverScrollableScrollPhysics(),
               itemCount: fruitCatalog.length,
               gridDelegate:
-                  const SliverGridDelegateWithFixedCrossAxisCount(
+              const SliverGridDelegateWithFixedCrossAxisCount(
                 crossAxisCount: 2,
                 crossAxisSpacing: 16,
                 mainAxisSpacing: 23,
@@ -163,9 +164,26 @@ class _SelectFruitScreenState extends State<SelectFruitScreen> {
                   ],
                 ),
                 child: ElevatedButton(
-                  onPressed: () {
+                  onPressed: () async {
                     // 선택한 과일 정보 가져오기
                     final selectedFruit = fruitCatalog[selectedIndex];
+                    final firebaseService = FirebaseService();
+
+                    final bool isSaved = await firebaseService.saveSelectedFruit(
+                      fruitId: selectedFruit.id,
+                      limitMinutes: selectedFruit.limitMinutes,
+                    );
+
+                    if (!context.mounted) return;
+
+                    if (!isSaved) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(
+                          content: Text('과일 선택 저장에 실패했습니다. 네트워크를 확인해 주세요.'),
+                        ),
+                      );
+                      return;
+                    }
 
                     // 타이머 화면으로 이동
                     // 실제 사용 시간 측정은 START 버튼을 눌렀을 때 시작

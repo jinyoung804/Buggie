@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../models/fruit.dart';
+import '../services/fruit_service.dart';
 import '../services/usage_service.dart';
 import 'fruit_status_screen.dart';
 
@@ -24,6 +25,14 @@ class _TimerScreenState extends State<TimerScreen> {
   // 개발용 테스트 설정
   static const bool useTestTimer = false;
   static const int testTimerSeconds = 30;
+
+  final FirebaseService _firebaseService = FirebaseService();
+
+  // 미션 이름 입력 컨트롤러
+  final TextEditingController _missionController = TextEditingController();
+
+  // 사용자가 입력한 미션 이름
+  String _missionTitle = '';
 
   Timer? _timer;
 
@@ -127,12 +136,39 @@ class _TimerScreenState extends State<TimerScreen> {
   }
 
   // 미션 시작
-  void _startMission() {
+  Future<void> _startMission() async {
     if (_isStarted || _hasFinished) {
       return;
     }
 
+    // 키보드 닫기
+    FocusScope.of(context).unfocus();
+
+    // 테스트 모드일 때는 테스트 시간 기준(초 -> 분 올림), 아니면 과일 제한 시간
+    final int effectiveLimitMinutes = useTestTimer
+        ? (testTimerSeconds / 60).ceil()
+        : widget.fruit.limitMinutes;
+
+    final bool isStartedSaved = await _firebaseService.saveTimerStart(
+      fruitId: widget.fruit.id,
+      limitMinutes: effectiveLimitMinutes,
+    );
+
+    if (!mounted) return;
+
+    if (!isStartedSaved) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('타이머 시작 저장에 실패했습니다. 다시 시도해 주세요.'),
+        ),
+      );
+      return;
+    }
+
+    final inputTitle = _missionController.text.trim();
+
     setState(() {
+      _missionTitle = inputTitle;
       _isStarted = true;
       _isPaused = false;
 
@@ -173,8 +209,7 @@ class _TimerScreenState extends State<TimerScreen> {
     _isLoadingUsageTime = true;
 
     try {
-      final usageTime =
-      await UsageService.getUsageTimeSince(startTime);
+      final usageTime = await UsageService.getUsageTimeSince(startTime);
 
       if (!mounted || _isPaused || _hasFinished) {
         return;
@@ -184,14 +219,12 @@ class _TimerScreenState extends State<TimerScreen> {
         return;
       }
 
-      final totalMilliseconds =
-          _pausedUsedMilliseconds + usageTime;
-
+      final totalMilliseconds = _pausedUsedMilliseconds + usageTime;
       final totalSeconds = totalMilliseconds ~/ 1000;
 
-      // 과일 제한 시간에 도달하면 오염도 화면으로 이동
+      // 과일 제한 시간에 도달하면 1단계(FruitStatusScreen)로 이동
       if (totalSeconds >= totalDurationSeconds) {
-        _finishTimer(totalMilliseconds);
+        await _finishTimer(totalMilliseconds);
         return;
       }
 
@@ -204,8 +237,8 @@ class _TimerScreenState extends State<TimerScreen> {
     }
   }
 
-  // 타이머 종료 후 오염도 화면으로 이동
-  void _finishTimer(int totalMilliseconds) {
+  // 타이머 종료 후 1단계 화면(FruitStatusScreen)으로 이동
+  Future<void> _finishTimer(int totalMilliseconds) async {
     if (_hasFinished || !mounted) {
       return;
     }
@@ -218,7 +251,17 @@ class _TimerScreenState extends State<TimerScreen> {
       _totalUsedMilliseconds = totalMilliseconds;
     });
 
-    Navigator.pushReplacement(
+    try {
+      await _firebaseService.stopTimer().timeout(const Duration(seconds: 3));
+    } catch (e) {
+      debugPrint('[TimerScreen] stopTimer 오류: $e');
+    }
+
+    if (!mounted) {
+      return;
+    }
+
+    await Navigator.pushReplacement(
       context,
       MaterialPageRoute(
         builder: (context) => FruitStatusScreen(
@@ -228,6 +271,7 @@ class _TimerScreenState extends State<TimerScreen> {
         ),
       ),
     );
+
   }
 
   // 일시정지 및 재시작
@@ -237,7 +281,10 @@ class _TimerScreenState extends State<TimerScreen> {
     }
 
     if (_isPaused) {
-      // 다시 시작
+      // 재시작
+      await _firebaseService.resumeTimer();
+      if (!mounted) return;
+
       setState(() {
         _isPaused = false;
         _usageStartTime = DateTime.now().millisecondsSinceEpoch;
@@ -264,14 +311,12 @@ class _TimerScreenState extends State<TimerScreen> {
       final startTime = _usageStartTime;
 
       if (startTime != null) {
-        final usageTime =
-        await UsageService.getUsageTimeSince(startTime);
+        final usageTime = await UsageService.getUsageTimeSince(startTime);
 
         if (!mounted) return;
 
         if (usageTime != null) {
-          _totalUsedMilliseconds =
-              _pausedUsedMilliseconds + usageTime;
+          _totalUsedMilliseconds = _pausedUsedMilliseconds + usageTime;
         }
       }
 
@@ -281,9 +326,12 @@ class _TimerScreenState extends State<TimerScreen> {
 
       // 일시정지 시점에 제한 시간을 넘었다면 이동
       if (totalSeconds >= totalDurationSeconds) {
-        _finishTimer(_totalUsedMilliseconds);
+        await _finishTimer(_totalUsedMilliseconds);
         return;
       }
+
+      await _firebaseService.pauseTimer();
+      if (!mounted) return;
 
       setState(() {
         _pausedUsedMilliseconds = _totalUsedMilliseconds;
@@ -295,6 +343,7 @@ class _TimerScreenState extends State<TimerScreen> {
   @override
   void dispose() {
     _timer?.cancel();
+    _missionController.dispose();
     super.dispose();
   }
 

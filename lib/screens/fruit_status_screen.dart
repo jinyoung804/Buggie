@@ -9,31 +9,35 @@ import '../models/fruit.dart';
 import '../fruits/fruit_config_map.dart';
 import '../services/usage_service.dart';
 import '../services/overlay_service.dart';
+import 'damaged_status_screen.dart';
 
 class FruitStatusScreen extends StatefulWidget {
   final Fruit fruit;
   final int? initialUsedMilliseconds;
   final int? limitSeconds;
+  final bool initialIsDamaged;
 
   const FruitStatusScreen({
     super.key,
     required this.fruit,
     this.initialUsedMilliseconds,
     this.limitSeconds,
+    this.initialIsDamaged = false,
   });
 
   @override
-  State<FruitStatusScreen> createState() =>
-      _FruitStatusScreenState();
+  State<FruitStatusScreen> createState() => _FruitStatusScreenState();
 }
 
 class _FruitStatusScreenState extends State<FruitStatusScreen> {
   static const double designWidth = 402;
   static const double designHeight = 850;
+  static const int bugIntervalSeconds = 300; // 타이머 종료 후 5분마다 1마리
 
   Timer? _timer;
 
   late int _usageStartTime;
+  late bool _isDamaged;
 
   int _lastBugCount = 0;
 
@@ -43,10 +47,12 @@ class _FruitStatusScreenState extends State<FruitStatusScreen> {
   void initState() {
     super.initState();
 
-    // 오염도 화면에 들어온 시점부터 추가 측정
+    _isDamaged = widget.initialIsDamaged;
+
+    // 1단계 화면에 들어온 시점부터 추가 사용 시간 측정
     _usageStartTime = DateTime.now().millisecondsSinceEpoch;
 
-    // 바로 애벌레 개수 확인
+    // 바로 사용 시간 및 애벌레 개수 확인
     _updateUsageTime();
 
     // 1초마다 사용 시간 확인
@@ -58,7 +64,7 @@ class _FruitStatusScreenState extends State<FruitStatusScreen> {
     );
   }
 
-// 사용 시간에 따른 애벌레 개수 갱신
+  // 사용 시간에 따른 애벌레 개수 갱신 (타이머 종료 후 5분 경과 시 1마리, 이후 5분마다 1마리)
   Future<void> _updateUsageTime() async {
     if (widget.initialUsedMilliseconds == null ||
         widget.limitSeconds == null) {
@@ -80,13 +86,13 @@ class _FruitStatusScreenState extends State<FruitStatusScreen> {
 
       final totalSeconds = totalMilliseconds ~/ 1000;
 
-      // 제한 시간에 도달하면 1마리
-      // 이후 5분마다 1마리 추가
       int bugCount = 0;
 
-      if (totalSeconds >= widget.limitSeconds!) {
-        bugCount = 1 +
-            ((totalSeconds - widget.limitSeconds!) ~/ 300);
+      if (totalSeconds > widget.limitSeconds!) {
+        final exceededSeconds = totalSeconds - widget.limitSeconds!;
+        if (exceededSeconds >= bugIntervalSeconds) {
+          bugCount = exceededSeconds ~/ bugIntervalSeconds;
+        }
       }
 
       // 현재 Android 오버레이는 최대 6마리
@@ -117,6 +123,12 @@ class _FruitStatusScreenState extends State<FruitStatusScreen> {
 
   @override
   Widget build(BuildContext context) {
+    if (_isDamaged) {
+      return DamagedStatusScreen(
+        fruit: widget.fruit,
+      );
+    }
+
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: const SystemUiOverlayStyle(
         // 위쪽 상태바
