@@ -89,10 +89,11 @@ class FirebaseService {
     }
   }
 
-  /// 3. 타이머 시작 시간 저장
+  /// 3. 타이머 시작 시간 및 미션 이름 저장
   Future saveTimerStart({
     String? fruitId,
     int? limitMinutes,
+    String? missionName, // 추가
   }) async {
     try {
       final docRef = _currentFruitDoc();
@@ -110,6 +111,7 @@ class FirebaseService {
 
       if (fruitId != null) data['fruitId'] = fruitId;
       if (limitMinutes != null) data['limitMinutes'] = limitMinutes;
+      if (missionName != null) data['missionName'] = missionName; // 추가
 
       await docRef.set(data, SetOptions(merge: true));
       return true;
@@ -118,7 +120,6 @@ class FirebaseService {
       return false;
     }
   }
-
   /// 4. 타이머 일시정지
   Future pauseTimer() async {
     try {
@@ -283,6 +284,7 @@ class FirebaseService {
     required String missionName,
     required String fruitId,
     required int limitMinutes,
+    int? limitSeconds, // 테스트 모드 초 단위 지원용 추가
     required int actualSeconds,
     required bool isSuccess,
     required double damageProgress,
@@ -297,7 +299,7 @@ class FirebaseService {
         'missionName': missionName,
         'fruitId': fruitId,
         'limitMinutes': limitMinutes,
-        'limitSeconds': limitMinutes * 60,
+        'limitSeconds': limitSeconds ?? (limitMinutes * 60),
         'actualSeconds': actualSeconds,
         'isSuccess': isSuccess,
         'damageProgress': damageProgress.clamp(0.0, 1.0).toDouble(),

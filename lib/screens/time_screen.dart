@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:math';
 
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -8,6 +9,7 @@ import '../models/fruit.dart';
 import '../services/fruit_service.dart';
 import '../services/usage_service.dart';
 import 'fruit_status_screen.dart';
+import 'quest_inventory_screen.dart';
 
 class TimerScreen extends StatefulWidget {
   final Fruit fruit;
@@ -33,6 +35,7 @@ class _TimerScreenState extends State<TimerScreen> {
 
   // 사용자가 입력한 미션 이름
   String _missionTitle = '';
+  DateTime? _missionStartedAt;
 
   Timer? _timer;
 
@@ -133,6 +136,43 @@ class _TimerScreenState extends State<TimerScreen> {
   @override
   void initState() {
     super.initState();
+    _restoreSavedMissionState();
+  }
+
+  // 앱 재실행 후 복구된 경우 저장된 미션 이름 및 시작 상태 불러오기
+  Future<void> _restoreSavedMissionState() async {
+    final data = await _firebaseService.getCurrentFruit();
+    if (!mounted || data == null) return;
+
+    final map = data as Map<String, dynamic>;
+    final savedName = (map['missionName'] as String?) ?? '';
+    final Timestamp? startTs = map['startTime'] as Timestamp?;
+    final bool isRunning = map['isTimerRunning'] == true;
+    final Timestamp? pausedAt = map['pausedAt'] as Timestamp?;
+
+    setState(() {
+      if (savedName.isNotEmpty) {
+        _missionTitle = savedName;
+        _missionController.text = savedName;
+      }
+      if (startTs != null) {
+        _missionStartedAt = startTs.toDate();
+      }
+      if (isRunning || pausedAt != null) {
+        _isStarted = true;
+        _isPaused = !isRunning && pausedAt != null;
+      }
+    });
+
+    if (_isStarted && !_isPaused) {
+      _usageStartTime = DateTime.now().millisecondsSinceEpoch;
+      _timer?.cancel();
+      _timer = Timer.periodic(
+        const Duration(seconds: 1),
+            (_) => _loadUsageTime(),
+      );
+      _loadUsageTime();
+    }
   }
 
   // 미션 시작
@@ -144,6 +184,9 @@ class _TimerScreenState extends State<TimerScreen> {
     // 키보드 닫기
     FocusScope.of(context).unfocus();
 
+    final inputTitle = _missionController.text.trim();
+    final finalTitle = inputTitle.isEmpty ? '이름 없는 미션' : inputTitle;
+
     // 테스트 모드일 때는 테스트 시간 기준(초 -> 분 올림), 아니면 과일 제한 시간
     final int effectiveLimitMinutes = useTestTimer
         ? (testTimerSeconds / 60).ceil()
@@ -152,6 +195,7 @@ class _TimerScreenState extends State<TimerScreen> {
     final bool isStartedSaved = await _firebaseService.saveTimerStart(
       fruitId: widget.fruit.id,
       limitMinutes: effectiveLimitMinutes,
+      missionName: finalTitle,
     );
 
     if (!mounted) return;
@@ -165,10 +209,9 @@ class _TimerScreenState extends State<TimerScreen> {
       return;
     }
 
-    final inputTitle = _missionController.text.trim();
-
     setState(() {
-      _missionTitle = inputTitle;
+      _missionTitle = finalTitle;
+      _missionStartedAt = DateTime.now();
       _isStarted = true;
       _isPaused = false;
 
@@ -237,13 +280,16 @@ class _TimerScreenState extends State<TimerScreen> {
     }
   }
 
-  // 타이머 종료 후 1단계 화면(FruitStatusScreen)으로 이동
+  // 타이머 종료 후 기록 저장 및 1단계 화면(FruitStatusScreen)으로 이동
   Future<void> _finishTimer(int totalMilliseconds) async {
     if (_hasFinished || !mounted) {
       return;
     }
 
     _timer?.cancel();
+
+    final int actualSeconds = totalMilliseconds ~/ 1000;
+    final bool isSuccess = actualSeconds <= totalDurationSeconds;
 
     setState(() {
       _hasFinished = true;
@@ -253,8 +299,32 @@ class _TimerScreenState extends State<TimerScreen> {
 
     try {
       await _firebaseService.stopTimer().timeout(const Duration(seconds: 3));
+
+      final int effectiveLimitMinutes = useTestTimer
+          ? (testTimerSeconds / 60).ceil()
+          : widget.fruit.limitMinutes;
+
+      final String titleToSave = _missionTitle.isNotEmpty
+          ? _missionTitle
+          : (_missionController.text.trim().isEmpty
+          ? '이름 없는 미션'
+          : _missionController.text.trim());
+
+      await _firebaseService
+          .saveMissionRecord(
+        missionName: titleToSave,
+        fruitId: widget.fruit.id,
+        limitMinutes: effectiveLimitMinutes,
+        limitSeconds: totalDurationSeconds,
+        actualSeconds: actualSeconds,
+        isSuccess: isSuccess,
+        damageProgress: isSuccess ? 0.0 : 1.0,
+        startTime: _missionStartedAt ?? DateTime.now(),
+        endTime: DateTime.now(),
+      )
+          .timeout(const Duration(seconds: 3));
     } catch (e) {
-      debugPrint('[TimerScreen] stopTimer 오류: $e');
+      debugPrint('[TimerScreen] 타이머 종료/기록 저장 오류: $e');
     }
 
     if (!mounted) {
@@ -377,7 +447,14 @@ class _TimerScreenState extends State<TimerScreen> {
               child: Padding(
                 padding: const EdgeInsets.only(right: 8),
                 child: IconButton(
-                  onPressed: () {},
+                  onPressed: () {
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) => const QuestInventoryScreen(),
+                      ),
+                    );
+                  },
                   icon: const Icon(
                     Icons.menu,
                     color: Colors.white,
@@ -581,6 +658,70 @@ class _TimerScreenState extends State<TimerScreen> {
     );
   }
 
+  // 미션 이름 입력 / 표시 박스
+  Widget _buildMissionInputCard() {
+    return Container(
+      width: 260,
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(20),
+        boxShadow: const [
+          BoxShadow(
+            color: Color(0xFF43A3E2),
+            offset: Offset(0, 5),
+          ),
+        ],
+      ),
+      child: _isStarted
+          ? Padding(
+        padding: const EdgeInsets.symmetric(vertical: 10),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            const Icon(
+              Icons.flag_rounded,
+              color: Color(0xFF29AEEF),
+              size: 18,
+            ),
+            const SizedBox(width: 6),
+            Flexible(
+              child: Text(
+                _missionTitle.isEmpty ? '이름 없는 미션' : _missionTitle,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  color: Color(0xFF29AEEF),
+                  fontSize: 15,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+            ),
+          ],
+        ),
+      )
+          : TextField(
+        controller: _missionController,
+        textAlign: TextAlign.center,
+        maxLength: 30,
+        decoration: const InputDecoration(
+          hintText: '미션 이름을 입력하세요',
+          hintStyle: TextStyle(
+            color: Color(0xFF90CAF9),
+            fontSize: 14,
+            fontWeight: FontWeight.w600,
+          ),
+          border: InputBorder.none,
+          counterText: '',
+        ),
+        style: const TextStyle(
+          color: Color(0xFF1E88E5),
+          fontSize: 15,
+          fontWeight: FontWeight.w700,
+        ),
+      ),
+    );
+  }
+
   // 미션 시작 버튼
   Widget _buildStartButton() {
     return Container(
@@ -655,7 +796,9 @@ class _TimerScreenState extends State<TimerScreen> {
                         _buildCatClock(),
                         const SizedBox(height: 16),
                         _buildTimeCard(),
-                        const SizedBox(height: 24),
+                        const SizedBox(height: 16),
+                        _buildMissionInputCard(),
+                        const SizedBox(height: 20),
                         if (!_isStarted) _buildStartButton(),
                         const SizedBox(height: 20),
                       ],

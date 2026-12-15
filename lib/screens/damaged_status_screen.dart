@@ -1,4 +1,5 @@
 import 'dart:math' as math;
+import 'quest_inventory_screen.dart';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -384,10 +385,18 @@ class _DamagedStatusScreenState
                             right: 17,
                             top: 0,
                             bottom: 0,
-                            child: Icon(
-                              Icons.menu,
-                              color: Colors.white,
-                              size: w * 0.08,
+                            child: GestureDetector(
+                              onTap: () {
+                                Navigator.push(
+                                  context,
+                                  MaterialPageRoute(builder: (_) => const QuestInventoryScreen()),
+                                );
+                              },
+                              child: Icon(
+                                Icons.menu,
+                                color: Colors.white,
+                                size: w * 0.08,
+                              ),
                             ),
                           ),
                         ],

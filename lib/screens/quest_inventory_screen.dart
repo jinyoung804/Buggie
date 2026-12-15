@@ -1,4 +1,7 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
+
+import '../services/fruit_service.dart';
 
 const _blue = Color(0xFF29AEEF);
 
@@ -8,20 +11,22 @@ class QuestRecord {
   final DateTime endedAt;
   final int limitSeconds;
   final int usedSeconds;
+  final bool? isSuccessOverride;
 
   const QuestRecord(
       this.title,
       this.endedAt,
       this.limitSeconds,
-      this.usedSeconds,
-      )   : assert(limitSeconds > 0),
+      this.usedSeconds, {
+        this.isSuccessOverride,
+      })  : assert(limitSeconds > 0),
         assert(usedSeconds >= 0);
 
   // 제한 시간 이내에 종료하면 성공
-  bool get success => usedSeconds <= limitSeconds;
+  bool get success => isSuccessOverride ?? (usedSeconds <= limitSeconds);
 }
 
-class QuestInventoryScreen extends StatelessWidget {
+class QuestInventoryScreen extends StatefulWidget {
   final List<QuestRecord> records;
 
   const QuestInventoryScreen({
@@ -30,7 +35,6 @@ class QuestInventoryScreen extends StatelessWidget {
   });
 
   // 화면 테스트용 임시 데이터
-  // 나중에 Firebase 데이터로 연결
   factory QuestInventoryScreen.preview() {
     final now = DateTime.now();
 
@@ -77,6 +81,71 @@ class QuestInventoryScreen extends StatelessWidget {
   }
 
   @override
+  State<QuestInventoryScreen> createState() =>
+      _QuestInventoryScreenState();
+}
+
+class _QuestInventoryScreenState extends State<QuestInventoryScreen> {
+  final FirebaseService _firebaseService = FirebaseService();
+  List<QuestRecord> _firebaseRecords = [];
+  bool _isLoading = true;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.records.isNotEmpty) {
+      _firebaseRecords = widget.records;
+      _isLoading = false;
+    } else {
+      _loadFirebaseRecords();
+    }
+  }
+
+  Future<void> _loadFirebaseRecords() async {
+    final rawList = await _firebaseService.getMissionHistory();
+    final List<QuestRecord> loaded = [];
+
+    for (final item in rawList) {
+      if (item is! Map) continue;
+
+      final String title =
+      (item['missionName'] as String?)?.trim().isNotEmpty == true
+          ? (item['missionName'] as String).trim()
+          : '이름 없는 미션';
+
+      DateTime endedAt = DateTime.now();
+      final endTimeRaw = item['endTime'];
+      if (endTimeRaw is Timestamp) {
+        endedAt = endTimeRaw.toDate();
+      } else if (endTimeRaw is DateTime) {
+        endedAt = endTimeRaw;
+      }
+
+      final int limitMinutes = (item['limitMinutes'] as num?)?.toInt() ?? 30;
+      final int limitSeconds =
+          (item['limitSeconds'] as num?)?.toInt() ?? (limitMinutes * 60);
+      final int usedSeconds = (item['actualSeconds'] as num?)?.toInt() ?? 0;
+      final bool? isSuccess = item['isSuccess'] as bool?;
+
+      loaded.add(
+        QuestRecord(
+          title,
+          endedAt,
+          limitSeconds > 0 ? limitSeconds : 1,
+          usedSeconds < 0 ? 0 : usedSeconds,
+          isSuccessOverride: isSuccess,
+        ),
+      );
+    }
+
+    if (!mounted) return;
+    setState(() {
+      _firebaseRecords = loaded;
+      _isLoading = false;
+    });
+  }
+
+  @override
   Widget build(BuildContext context) {
     final now = DateTime.now();
 
@@ -94,11 +163,19 @@ class QuestInventoryScreen extends StatelessWidget {
     );
 
     // 최신 기록순 정렬
-    final sorted = [...records]
+    final sorted = [..._firebaseRecords]
       ..sort((a, b) => b.endedAt.compareTo(a.endedAt));
 
     // 기간별 미션 기록 조회
     Widget history(DateTime? start) {
+      if (_isLoading) {
+        return const Center(
+          child: CircularProgressIndicator(
+            color: _blue,
+          ),
+        );
+      }
+
       final items = sorted.where((record) {
         return !record.endedAt.isAfter(now) &&
             (start == null ||

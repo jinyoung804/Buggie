@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../data/fruit_catalog.dart';
 import '../services/fruit_service.dart';
 import 'time_screen.dart';
+import 'quest_inventory_screen.dart';
 
 class SelectFruitScreen extends StatefulWidget {
   const SelectFruitScreen({super.key});
@@ -63,7 +64,10 @@ class _SelectFruitScreenState extends State<SelectFruitScreen> {
               size: 30,
             ),
             onPressed: () {
-              // 추후 메뉴 화면 연결
+              Navigator.push(
+                context,
+                MaterialPageRoute(builder: (_) => const QuestInventoryScreen()),
+              );
             },
           ),
         ],
