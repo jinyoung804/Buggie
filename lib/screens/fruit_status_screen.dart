@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:buggie/widgets/character_animation.dart';
@@ -6,17 +7,113 @@ import 'package:flutter/services.dart';
 
 import '../models/fruit.dart';
 import '../fruits/fruit_config_map.dart';
+import '../services/usage_service.dart';
+import '../services/overlay_service.dart';
 
-class FruitStatusScreen extends StatelessWidget {
+class FruitStatusScreen extends StatefulWidget {
   final Fruit fruit;
+  final int? initialUsedMilliseconds;
+  final int? limitSeconds;
 
   const FruitStatusScreen({
     super.key,
     required this.fruit,
+    this.initialUsedMilliseconds,
+    this.limitSeconds,
   });
 
+  @override
+  State<FruitStatusScreen> createState() =>
+      _FruitStatusScreenState();
+}
+
+class _FruitStatusScreenState extends State<FruitStatusScreen> {
   static const double designWidth = 402;
   static const double designHeight = 850;
+
+  Timer? _timer;
+
+  late int _usageStartTime;
+
+  int _lastBugCount = 0;
+
+  bool _isLoading = false;
+
+  @override
+  void initState() {
+    super.initState();
+
+    // 오염도 화면에 들어온 시점부터 추가 측정
+    _usageStartTime = DateTime.now().millisecondsSinceEpoch;
+
+    // 바로 애벌레 개수 확인
+    _updateUsageTime();
+
+    // 1초마다 사용 시간 확인
+    _timer = Timer.periodic(
+      const Duration(seconds: 1),
+          (_) {
+        _updateUsageTime();
+      },
+    );
+  }
+
+// 사용 시간에 따른 애벌레 개수 갱신
+  Future<void> _updateUsageTime() async {
+    if (widget.initialUsedMilliseconds == null ||
+        widget.limitSeconds == null) {
+      return;
+    }
+
+    if (_isLoading) return;
+
+    _isLoading = true;
+
+    try {
+      final usageTime =
+      await UsageService.getUsageTimeSince(_usageStartTime);
+
+      if (!mounted || usageTime == null) return;
+
+      final totalMilliseconds =
+          widget.initialUsedMilliseconds! + usageTime;
+
+      final totalSeconds = totalMilliseconds ~/ 1000;
+
+      // 제한 시간에 도달하면 1마리
+      // 이후 5분마다 1마리 추가
+      int bugCount = 0;
+
+      if (totalSeconds >= widget.limitSeconds!) {
+        bugCount = 1 +
+            ((totalSeconds - widget.limitSeconds!) ~/ 300);
+      }
+
+      // 현재 Android 오버레이는 최대 6마리
+      bugCount = bugCount.clamp(0, 6);
+
+      // 애벌레 개수가 바뀌었을 때만 Android에 전달
+      if (bugCount != _lastBugCount) {
+        _lastBugCount = bugCount;
+
+        if (bugCount > 0) {
+          await OverlayService.showWithBugCount(bugCount);
+        } else {
+          await OverlayService.hide();
+        }
+      }
+    } catch (e) {
+      debugPrint('애벌레 업데이트 오류: $e');
+    } finally {
+      _isLoading = false;
+    }
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -64,7 +161,7 @@ class FruitStatusScreen extends StatelessWidget {
 
                           // 선택한 과일 전달
                           child: _HealthyScene(
-                            fruit: fruit,
+                            fruit: widget.fruit,
                           ),
                         ),
                       ),
@@ -196,10 +293,7 @@ class _HealthyScene extends StatelessWidget {
           motion: MotionType.sun,
         ),
 
-        // ========================================
         // 선택한 과일에 따라 자동으로 이미지 변경
-        // ========================================
-
         Positioned(
           left: config?.left ?? 39,
           top: config?.top ?? 189,

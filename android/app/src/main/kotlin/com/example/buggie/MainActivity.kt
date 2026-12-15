@@ -113,6 +113,31 @@ class MainActivity : FlutterActivity() {
                     }
                 }
 
+
+                // 애벌레 수를 지정해서 오버레이 실행
+                "setOverlayBugCount" -> {
+                    if (!hasOverlayPermission()) {
+                        result.success(false)
+                    } else {
+                        val count = call.argument<Int>("count") ?: 1
+
+                        val intent = Intent(
+                            this,
+                            OverlayService::class.java
+                        ).apply {
+                            putExtra("bugCount", count.coerceIn(0, 6))
+                        }
+
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                            startForegroundService(intent)
+                        } else {
+                            startService(intent)
+                        }
+
+                        result.success(true)
+                    }
+                }
+
                 else -> result.notImplemented()
             }
         }

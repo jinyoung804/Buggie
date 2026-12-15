@@ -51,7 +51,7 @@ class BuggieApp extends StatelessWidget {
   Widget build(BuildContext context) {
     return MaterialApp(
       debugShowCheckedModeBanner: false,
-      home: _getHomeScreen(),
+      home: SelectFruitScreen(),
     );
   }
 

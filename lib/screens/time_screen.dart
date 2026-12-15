@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:math';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../models/fruit.dart';
 import '../services/usage_service.dart';
@@ -24,26 +25,16 @@ class _TimerScreenState extends State<TimerScreen> {
   static const bool useTestTimer = false;
   static const int testTimerSeconds = 30;
 
-  // 사용 시간 갱신 타이머
   Timer? _timer;
 
-  // 실제 사용 시간 측정 시작 시각
   int? _usageStartTime;
-
-  // 일시정지 전까지 누적된 사용 시간
   int _pausedUsedMilliseconds = 0;
-
-  // 실제 스마트폰 사용 시간
   int _usedSeconds = 0;
-
-  // 현재까지 누적된 사용 시간
   int _totalUsedMilliseconds = 0;
 
   bool _isStarted = false;
   bool _isPaused = false;
   bool _hasFinished = false;
-
-  // 사용 시간 조회 중복 실행 방지
   bool _isLoadingUsageTime = false;
 
   // 전체 타이머 시간
@@ -82,7 +73,7 @@ class _TimerScreenState extends State<TimerScreen> {
     final remaining = totalDurationSeconds - _usedSeconds;
 
     return Duration(
-      seconds: remaining.clamp(0, totalDurationSeconds),
+      seconds: remaining.clamp(0, totalDurationSeconds).toInt(),
     );
   }
 
@@ -99,9 +90,7 @@ class _TimerScreenState extends State<TimerScreen> {
 
   // 지나간 시간 비율
   double get elapsedProgress {
-    return (1.0 - remainingProgress)
-        .clamp(0.0, 1.0)
-        .toDouble();
+    return (1.0 - remainingProgress).clamp(0.0, 1.0).toDouble();
   }
 
   // 현재 휴대폰 시각
@@ -147,7 +136,6 @@ class _TimerScreenState extends State<TimerScreen> {
       _isStarted = true;
       _isPaused = false;
 
-      // START 버튼을 누른 순간부터 사용 시간 측정
       _usageStartTime = DateTime.now().millisecondsSinceEpoch;
 
       _pausedUsedMilliseconds = 0;
@@ -155,7 +143,6 @@ class _TimerScreenState extends State<TimerScreen> {
       _usedSeconds = 0;
     });
 
-    // 1초마다 실제 사용 시간 갱신
     _timer?.cancel();
 
     _timer = Timer.periodic(
@@ -165,7 +152,6 @@ class _TimerScreenState extends State<TimerScreen> {
       },
     );
 
-    // 처음 사용 시간 조회
     _loadUsageTime();
   }
 
@@ -184,13 +170,11 @@ class _TimerScreenState extends State<TimerScreen> {
       return;
     }
 
-    // 이미 조회 중이면 중복 실행하지 않음
     _isLoadingUsageTime = true;
 
     try {
-      final usageTime = await UsageService.getUsageTimeSince(
-        startTime,
-      );
+      final usageTime =
+      await UsageService.getUsageTimeSince(startTime);
 
       if (!mounted || _isPaused || _hasFinished) {
         return;
@@ -200,14 +184,14 @@ class _TimerScreenState extends State<TimerScreen> {
         return;
       }
 
-      // 이전에 사용한 시간 + 현재 사용 시간
       final totalMilliseconds =
           _pausedUsedMilliseconds + usageTime;
 
       final totalSeconds = totalMilliseconds ~/ 1000;
 
+      // 과일 제한 시간에 도달하면 오염도 화면으로 이동
       if (totalSeconds >= totalDurationSeconds) {
-        _finishTimer();
+        _finishTimer(totalMilliseconds);
         return;
       }
 
@@ -220,8 +204,8 @@ class _TimerScreenState extends State<TimerScreen> {
     }
   }
 
-  // 타이머 종료
-  void _finishTimer() {
+  // 타이머 종료 후 오염도 화면으로 이동
+  void _finishTimer(int totalMilliseconds) {
     if (_hasFinished || !mounted) {
       return;
     }
@@ -231,30 +215,19 @@ class _TimerScreenState extends State<TimerScreen> {
     setState(() {
       _hasFinished = true;
       _usedSeconds = totalDurationSeconds;
-      _totalUsedMilliseconds = totalDurationSeconds * 1000;
+      _totalUsedMilliseconds = totalMilliseconds;
     });
 
-    // 과일 상태 화면으로 이동
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) {
-        return;
-      }
-
-      Navigator.pushReplacement(
-        context,
-        MaterialPageRoute(
-          settings: RouteSettings(
-            arguments: {
-              'title': '핸드폰 $limitTimeText만 보기',
-              'limitSeconds': totalDurationSeconds,
-            },
-          ),
-          builder: (context) => FruitStatusScreen(
-            fruit: widget.fruit,
-          ),
+    Navigator.pushReplacement(
+      context,
+      MaterialPageRoute(
+        builder: (context) => FruitStatusScreen(
+          fruit: widget.fruit,
+          initialUsedMilliseconds: totalMilliseconds,
+          limitSeconds: totalDurationSeconds,
         ),
-      );
-    });
+      ),
+    );
   }
 
   // 일시정지 및 재시작
@@ -267,10 +240,7 @@ class _TimerScreenState extends State<TimerScreen> {
       // 다시 시작
       setState(() {
         _isPaused = false;
-
-        // 새로운 측정 시작 시각 설정
-        _usageStartTime =
-            DateTime.now().millisecondsSinceEpoch;
+        _usageStartTime = DateTime.now().millisecondsSinceEpoch;
       });
 
       _timer?.cancel();
@@ -284,20 +254,18 @@ class _TimerScreenState extends State<TimerScreen> {
 
       _loadUsageTime();
     } else {
-      // 먼저 타이머 중지
+      // 타이머 중지
       _timer?.cancel();
 
       setState(() {
         _isPaused = true;
       });
 
-      // 일시정지 전 마지막 사용 시간 조회
       final startTime = _usageStartTime;
 
       if (startTime != null) {
-        final usageTime = await UsageService.getUsageTimeSince(
-          startTime,
-        );
+        final usageTime =
+        await UsageService.getUsageTimeSince(startTime);
 
         if (!mounted) return;
 
@@ -309,15 +277,18 @@ class _TimerScreenState extends State<TimerScreen> {
 
       if (!mounted) return;
 
-      setState(() {
-        // 지금까지 사용한 시간 저장
-        _pausedUsedMilliseconds = _totalUsedMilliseconds;
-        _usedSeconds = _totalUsedMilliseconds ~/ 1000;
-      });
+      final totalSeconds = _totalUsedMilliseconds ~/ 1000;
 
-      if (_usedSeconds >= totalDurationSeconds) {
-        _finishTimer();
+      // 일시정지 시점에 제한 시간을 넘었다면 이동
+      if (totalSeconds >= totalDurationSeconds) {
+        _finishTimer(_totalUsedMilliseconds);
+        return;
       }
+
+      setState(() {
+        _pausedUsedMilliseconds = _totalUsedMilliseconds;
+        _usedSeconds = totalSeconds;
+      });
     }
   }
 
@@ -328,37 +299,47 @@ class _TimerScreenState extends State<TimerScreen> {
   }
 
   // 상단 로고
-  Widget _buildHeader() {
+  Widget _buildHeader(BuildContext context) {
+    final screenHeight = MediaQuery.of(context).size.height;
+    final topPadding = MediaQuery.of(context).padding.top;
+    final barContentHeight = screenHeight / 11;
+
     return Container(
       width: double.infinity,
-      height: 55,
+      height: topPadding + barContentHeight,
+      padding: EdgeInsets.only(top: topPadding),
       color: const Color(0xFF29AEEF),
-      child: Row(
-        children: [
-          const SizedBox(width: 50),
-
-          Expanded(
-            child: Center(
+      child: SizedBox(
+        height: barContentHeight,
+        child: Stack(
+          alignment: Alignment.center,
+          clipBehavior: Clip.none,
+          children: [
+            Transform.scale(
+              scale: 2.1,
               child: Image.asset(
                 'assets/images/logo.png',
-                width: 200,
-                height: 60,
+                height: barContentHeight * 0.85,
                 fit: BoxFit.contain,
+                filterQuality: FilterQuality.high,
               ),
             ),
-          ),
-
-          IconButton(
-            onPressed: () {},
-            icon: const Icon(
-              Icons.menu,
-              color: Colors.white,
-              size: 32,
+            Align(
+              alignment: Alignment.centerRight,
+              child: Padding(
+                padding: const EdgeInsets.only(right: 8),
+                child: IconButton(
+                  onPressed: () {},
+                  icon: const Icon(
+                    Icons.menu,
+                    color: Colors.white,
+                    size: 28,
+                  ),
+                ),
+              ),
             ),
-          ),
-
-          const SizedBox(width: 8),
-        ],
+          ],
+        ),
       ),
     );
   }
@@ -399,10 +380,7 @@ class _TimerScreenState extends State<TimerScreen> {
             ),
           ),
         ),
-
         const SizedBox(width: 16),
-
-        // 일시정지 버튼
         GestureDetector(
           onTap: _isStarted ? _togglePause : null,
           child: Opacity(
@@ -442,7 +420,6 @@ class _TimerScreenState extends State<TimerScreen> {
                   filterQuality: FilterQuality.high,
                 ),
               ),
-
               FractionallySizedBox(
                 widthFactor: 0.70,
                 heightFactor: 0.70,
@@ -452,7 +429,6 @@ class _TimerScreenState extends State<TimerScreen> {
                   ),
                 ),
               ),
-
               FractionallySizedBox(
                 widthFactor: 0.265,
                 heightFactor: 0.265,
@@ -490,7 +466,6 @@ class _TimerScreenState extends State<TimerScreen> {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          // 현재 시간 + 시계 아이콘
           Row(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
@@ -499,9 +474,7 @@ class _TimerScreenState extends State<TimerScreen> {
                 color: Color(0xFF51C0FF),
                 size: 15,
               ),
-
               const SizedBox(width: 5),
-
               Text(
                 currentClockTime,
                 style: const TextStyle(
@@ -512,10 +485,7 @@ class _TimerScreenState extends State<TimerScreen> {
               ),
             ],
           ),
-
           const SizedBox(height: 8),
-
-          // 남은 시간
           Text(
             formattedRemainingTime,
             style: const TextStyle(
@@ -525,10 +495,7 @@ class _TimerScreenState extends State<TimerScreen> {
               letterSpacing: -1,
             ),
           ),
-
           const SizedBox(height: 4),
-
-          // Timer 글자
           const Text(
             'Timer',
             style: TextStyle(
@@ -537,7 +504,6 @@ class _TimerScreenState extends State<TimerScreen> {
               fontWeight: FontWeight.w600,
             ),
           ),
-
           if (_isPaused)
             const Padding(
               padding: EdgeInsets.only(top: 4),
@@ -550,7 +516,6 @@ class _TimerScreenState extends State<TimerScreen> {
                 ),
               ),
             ),
-
           if (useTestTimer)
             const Padding(
               padding: EdgeInsets.only(top: 4),
@@ -606,54 +571,47 @@ class _TimerScreenState extends State<TimerScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      resizeToAvoidBottomInset: true,
-      body: Container(
-        width: double.infinity,
-        height: double.infinity,
-        decoration: const BoxDecoration(
-          image: DecorationImage(
-            image: AssetImage(
-              'assets/images/time_screen_background.png',
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: const SystemUiOverlayStyle(
+        statusBarColor: Colors.transparent,
+        statusBarIconBrightness: Brightness.light,
+      ),
+      child: Scaffold(
+        resizeToAvoidBottomInset: true,
+        body: Container(
+          width: double.infinity,
+          height: double.infinity,
+          decoration: const BoxDecoration(
+            image: DecorationImage(
+              image: AssetImage(
+                'assets/images/time_screen_background.png',
+              ),
+              fit: BoxFit.cover,
             ),
-            fit: BoxFit.cover,
           ),
-        ),
-        child: SafeArea(
           child: Column(
             children: [
-              // 상단 파란색 로고 영역
-              _buildHeader(),
-
+              _buildHeader(context),
               Expanded(
-                child: SingleChildScrollView(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 20,
-                    vertical: 20,
-                  ),
-                  child: Column(
-                    children: [
-                      // 진행 바
-                      _buildProgressBar(),
-
-                      const SizedBox(height: 20),
-
-                      // 고양이 시계
-                      _buildCatClock(),
-
-                      const SizedBox(height: 16),
-
-                      // 현재 시간 및 남은 시간
-                      _buildTimeCard(),
-
-                      const SizedBox(height: 24),
-
-                      // 시작 버튼
-                      if (!_isStarted)
-                        _buildStartButton(),
-
-                      const SizedBox(height: 20),
-                    ],
+                child: SafeArea(
+                  top: false,
+                  child: SingleChildScrollView(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 20,
+                      vertical: 20,
+                    ),
+                    child: Column(
+                      children: [
+                        _buildProgressBar(),
+                        const SizedBox(height: 20),
+                        _buildCatClock(),
+                        const SizedBox(height: 16),
+                        _buildTimeCard(),
+                        const SizedBox(height: 24),
+                        if (!_isStarted) _buildStartButton(),
+                        const SizedBox(height: 20),
+                      ],
+                    ),
                   ),
                 ),
               ),
@@ -688,8 +646,7 @@ class OrangeClockProgressPainter extends CustomPainter {
 
     const startAngle = -pi / 2;
 
-    final sweepAngle =
-        2 * pi * progress.clamp(0.0, 1.0);
+    final sweepAngle = 2 * pi * progress.clamp(0.0, 1.0);
 
     canvas.drawArc(
       Rect.fromCircle(
