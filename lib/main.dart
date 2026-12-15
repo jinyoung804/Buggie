@@ -7,7 +7,7 @@ import 'firebase_options.dart';
 import 'data/fruit_catalog.dart';
 import 'models/fruit.dart';
 import 'services/fruit_service.dart' as fruit_db;
-
+import 'screens/onboarding_screen.dart';
 import 'screens/fruit_status_screen.dart';
 import 'screens/eating_status_screen.dart';
 import 'screens/damaged_status_screen.dart';
@@ -96,6 +96,22 @@ class BuggieApp extends StatelessWidget {
       // 미션 기록 화면
         case 4:
           return QuestInventoryScreen.preview();
+      // 온보딩 화면
+        case 5:
+          return Builder(
+            builder: (context) {
+              return OnboardingScreen(
+                onComplete: () {
+                  Navigator.pushReplacement(
+                    context,
+                    MaterialPageRoute(
+                      builder: (_) => const SelectFruitScreen(),
+                    ),
+                  );
+                },
+              );
+            },
+          );
       }
 
       // 개발용 로그인 건너뛰기
