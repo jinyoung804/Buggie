@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-
 import '../data/fruit_catalog.dart';
 import '../services/fruit_service.dart';
 import 'time_screen.dart';
@@ -166,6 +165,7 @@ class _SelectFruitScreenState extends State<SelectFruitScreen> {
                 ),
                 child: ElevatedButton(
                   onPressed: () async {
+                    // 선택한 과일 정보 가져오기
                     final selectedFruit = fruitCatalog[selectedIndex];
                     final firebaseService = FirebaseService();
 
@@ -185,6 +185,8 @@ class _SelectFruitScreenState extends State<SelectFruitScreen> {
                       return;
                     }
 
+                    // 타이머 화면으로 이동
+                    // 실제 사용 시간 측정은 START 버튼을 눌렀을 때 시작
                     Navigator.push(
                       context,
                       MaterialPageRoute(

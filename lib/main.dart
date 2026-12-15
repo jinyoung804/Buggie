@@ -18,7 +18,7 @@ import 'screens/select_fruit_screen.dart';
 import 'screens/time_screen.dart';
 
 // 개발용 화면 설정
-// 0 : 일반 실행 (Firebase 로그인 확인)
+// 0 : 일반 실행 (고양이 첫 화면)
 // 1 : 건강한 과일 화면
 // 2 : 갉아 먹히는 과일 화면
 // 3 : 썩은 과일 화면
@@ -26,14 +26,14 @@ import 'screens/time_screen.dart';
 const int previewStage = 0;
 
 // 개발용 미리보기 과일
-const String previewFruitId = 'apple';
+const String previewFruitId = 'blueberry';
 
 // 2단계 테스트용 오염도
 const int testPollution = 95;
 
 // 개발 중 로그인 건너뛰기
 // true : 과일 선택 화면부터 시작
-// false : Firebase 로그인 확인
+// false : 고양이 첫 화면부터 시작
 const bool skipLoginForDevelopment = false;
 
 Future<void> main() async {
@@ -56,6 +56,11 @@ class BuggieApp extends StatelessWidget {
     return MaterialApp(
       debugShowCheckedModeBanner: false,
       home: _getHomeScreen(),
+
+      // 로그인 및 회원가입 성공 후 이동
+      routes: {
+        '/session': (context) => const _AuthSessionScreen(),
+      },
     );
   }
 
@@ -99,45 +104,78 @@ class BuggieApp extends StatelessWidget {
       }
     }
 
-    // 일반 실행 : Firebase 로그인 상태 확인
+    // 앱을 새로 실행하면 고양이 첫 화면 표시
+    return const LoginScreen();
+  }
+}
+
+// 로그인 및 회원가입 성공 후
+// Firebase 로그인 상태 확인
+class _AuthSessionScreen extends StatelessWidget {
+  const _AuthSessionScreen();
+
+  @override
+  Widget build(BuildContext context) {
     return StreamBuilder<User?>(
       stream: FirebaseAuth.instance.authStateChanges(),
       builder: (context, snapshot) {
         // 로그인 상태 확인 중
         if (snapshot.connectionState == ConnectionState.waiting) {
           return const Scaffold(
+            backgroundColor: Color(0xFFD2EDFF),
             body: Center(
               child: CircularProgressIndicator(),
             ),
           );
         }
 
-        // 로그인된 사용자 -> DB에서 기존 과일/타이머/상태 복구
+        // 로그인된 사용자
         if (snapshot.hasData) {
-          return const _RestoreSessionScreen();
+          return _RestoreSessionScreen(
+            key: ValueKey(snapshot.data!.uid),
+          );
         }
 
-        // 로그인하지 않은 사용자
+        // 로그인하지 않았거나 로그아웃한 경우
         return const LoginScreen();
       },
     );
   }
 }
 
-/// 앱 재실행 시 Firestore에 저장된 기존 과일, 타이머, 마지막 상태를 불러와 복구하는 화면
-class _RestoreSessionScreen extends StatelessWidget {
-  const _RestoreSessionScreen();
+// Firestore에 저장된 과일 및 타이머 상태 복구
+class _RestoreSessionScreen extends StatefulWidget {
+  const _RestoreSessionScreen({super.key});
 
+  @override
+  State<_RestoreSessionScreen> createState() =>
+      _RestoreSessionScreenState();
+}
+
+class _RestoreSessionScreenState extends State<_RestoreSessionScreen> {
+  final firebaseService = fruit_db.FirebaseService();
+
+  late Future<Widget> _screenFuture;
+
+  @override
+  void initState() {
+    super.initState();
+    _screenFuture = _resolveInitialScreen();
+  }
+
+  // 저장된 과일 ID로 과일 찾기
   Fruit _findFruitById(String? fruitId) {
-    if (fruitId == null) return fruitCatalog.first;
+    if (fruitId == null) {
+      return fruitCatalog.first;
+    }
+
     return fruitCatalog.firstWhere(
-          (f) => f.id == fruitId,
+          (fruit) => fruit.id == fruitId,
       orElse: () => fruitCatalog.first,
     );
   }
 
   Future<Widget> _resolveInitialScreen() async {
-    final firebaseService = fruit_db.FirebaseService();
     final data = await firebaseService.getCurrentFruit();
 
     // 1. 저장된 과일 데이터가 없으면 과일 선택 화면으로 이동
@@ -204,7 +242,7 @@ class _RestoreSessionScreen extends StatelessWidget {
       final double damageProgress =
           (data['damageProgress'] as num?)?.toDouble() ?? 0.0;
       final int pollutionPercent =
-      (damageProgress * 100).round().clamp(0, 100);
+      (damageProgress * 100).round().clamp(0, 100).toInt();
 
       switch (fruitState) {
         case 'damaged':
@@ -220,20 +258,47 @@ class _RestoreSessionScreen extends StatelessWidget {
       }
     }
 
-    // 과일만 선택해 두고 아직 타이머 시작 전인 경우
-    return TimerScreen(fruit: savedFruit);
+    // 신규 회원 또는 타이머를 시작하지 않은 사용자
+    return const SelectFruitScreen();
   }
 
   @override
   Widget build(BuildContext context) {
     return FutureBuilder<Widget>(
-      future: _resolveInitialScreen(),
+      future: _screenFuture,
       builder: (context, snapshot) {
+        // 데이터 불러오는 중
         if (snapshot.connectionState == ConnectionState.waiting) {
           return const Scaffold(
             backgroundColor: Color(0xFFD9F1FF),
             body: Center(
               child: CircularProgressIndicator(),
+            ),
+          );
+        }
+
+        // 데이터 조회 실패
+        if (snapshot.hasError) {
+          return Scaffold(
+            backgroundColor: const Color(0xFFD9F1FF),
+            body: Center(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Text(
+                    '데이터를 불러오지 못했습니다.',
+                  ),
+                  const SizedBox(height: 16),
+                  ElevatedButton(
+                    onPressed: () {
+                      setState(() {
+                        _screenFuture = _resolveInitialScreen();
+                      });
+                    },
+                    child: const Text('다시 시도'),
+                  ),
+                ],
+              ),
             ),
           );
         }

@@ -167,46 +167,67 @@ class OverlayService : Service() {
             return START_NOT_STICKY
         }
 
-        if (bugs.isEmpty()) {
-            showBugs()
+        val count = intent?.getIntExtra("bugCount", 1) ?: 1
+
+        updateBugCount(count.coerceIn(0, 6))
+
+        if (bugs.isNotEmpty()) {
+            handler.removeCallbacks(animationRunnable)
+            handler.removeCallbacks(movementRunnable)
+
+            handler.post(animationRunnable)
+            handler.post(movementRunnable)
         }
 
         return START_STICKY
     }
 
-    private fun showBugs() {
-        val size = dpToPx(170)
-        val screenWidth = resources.displayMetrics.widthPixels
-        val screenHeight = resources.displayMetrics.heightPixels
+    private fun updateBugCount(targetCount: Int) {
 
-        val maxX = (screenWidth - size).coerceAtLeast(0).toFloat()
-        val maxY = (screenHeight - size - dpToPx(48))
-            .coerceAtLeast(0).toFloat()
+        // 애벌레가 부족하면 추가
+        while (bugs.size < targetCount) {
 
-        // 초록 애벌레: 왼쪽 위쪽에서 시작, 오른쪽 아래로 천천히 이동
-        addBug(
-            frames = greenFrames,
-            size = size,
-            speed = GREEN_SPEED,
-            startX = maxX * 0.05f,
-            startY = maxY * 0.2f,
-            startAngle = 0.4f,
-            startFrame = 0
-        )
+            val index = bugs.size
 
-        // 두 번째 애벌레: 오른쪽 아래쪽에서 시작, 왼쪽 위로 천천히 이동
-        addBug(
-            frames = secondFrames,
-            size = size,
-            speed = SECOND_SPEED,
-            startX = maxX * 0.95f,
-            startY = maxY * 0.7f,
-            startAngle = (PI - 0.4).toFloat(),
-            startFrame = 2
-        )
+            val frames = if (index % 2 == 0) {
+                greenFrames
+            } else {
+                secondFrames
+            }
 
-        handler.post(animationRunnable)
-        handler.post(movementRunnable)
+            val size = dpToPx(170)
+
+            val screenWidth = resources.displayMetrics.widthPixels
+            val screenHeight = resources.displayMetrics.heightPixels
+
+            val maxX = (screenWidth - size).coerceAtLeast(0).toFloat()
+            val maxY = (screenHeight - size - dpToPx(48))
+                .coerceAtLeast(0).toFloat()
+
+            val startX = Random.nextFloat() * maxX
+            val startY = Random.nextFloat() * maxY
+            val angle = randomRange(-PI.toFloat(), PI.toFloat())
+
+            addBug(
+                frames = frames,
+                size = size,
+                speed = if (index % 2 == 0) GREEN_SPEED else SECOND_SPEED,
+                startX = startX,
+                startY = startY,
+                startAngle = angle,
+                startFrame = 0
+            )
+        }
+
+        // 애벌레가 너무 많으면 마지막 애벌레부터 제거
+        while (bugs.size > targetCount) {
+            val bug = bugs.removeAt(bugs.lastIndex)
+
+            try {
+                windowManager.removeView(bug.view)
+            } catch (_: Exception) {
+            }
+        }
     }
 
     private fun addBug(

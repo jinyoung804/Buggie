@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:buggie/widgets/character_animation.dart';
@@ -6,20 +7,181 @@ import 'package:flutter/services.dart';
 
 import '../models/fruit.dart';
 import '../fruits/fruit_config_map.dart';
+import '../services/fruit_service.dart';
+import '../services/usage_service.dart';
+import '../services/overlay_service.dart';
+import 'damaged_status_screen.dart';
+import 'eating_status_screen.dart';
 
-class FruitStatusScreen extends StatelessWidget {
+class FruitStatusScreen extends StatefulWidget {
   final Fruit fruit;
+  final int? initialUsedMilliseconds;
+  final int? limitSeconds;
+  final bool initialIsDamaged;
 
   const FruitStatusScreen({
     super.key,
     required this.fruit,
+    this.initialUsedMilliseconds,
+    this.limitSeconds,
+    this.initialIsDamaged = false,
   });
 
+  @override
+  State<FruitStatusScreen> createState() => _FruitStatusScreenState();
+}
+
+class _FruitStatusScreenState extends State<FruitStatusScreen> {
   static const double designWidth = 402;
   static const double designHeight = 850;
+  static const int bugIntervalSeconds = 300; // 타이머 종료 후 5분마다 1마리
+
+  final FirebaseService _firebaseService = FirebaseService();
+
+  Timer? _timer;
+
+  late int _usageStartTime;
+  late bool _isDamaged;
+
+  int _lastBugCount = 0;
+
+  bool _isLoading = false;
+  bool _hasNavigated = false;
+
+  @override
+  void initState() {
+    super.initState();
+
+    _isDamaged = widget.initialIsDamaged;
+
+    // 1단계 화면에 들어온 시점부터 추가 사용 시간 측정
+    _usageStartTime = DateTime.now().millisecondsSinceEpoch;
+
+    // 바로 사용 시간 및 애벌레 개수 확인
+    _updateUsageTime();
+
+    // 1초마다 사용 시간 확인
+    _timer = Timer.periodic(
+      const Duration(seconds: 1),
+          (_) {
+        _updateUsageTime();
+      },
+    );
+  }
+
+  // 사용 시간에 따른 애벌레 개수 갱신 및 오염도 1% 이상 시 2단계(EatingStatusScreen) 전환
+  Future<void> _updateUsageTime() async {
+    if (widget.initialUsedMilliseconds == null ||
+        widget.limitSeconds == null) {
+      return;
+    }
+
+    if (_isLoading || _hasNavigated) return;
+
+    _isLoading = true;
+
+    try {
+      final usageTime =
+      await UsageService.getUsageTimeSince(_usageStartTime);
+
+      if (!mounted || usageTime == null || _hasNavigated) return;
+
+      final totalMilliseconds =
+          widget.initialUsedMilliseconds! + usageTime;
+
+      final totalSeconds = totalMilliseconds ~/ 1000;
+
+      int bugCount = 0;
+
+      if (totalSeconds > widget.limitSeconds!) {
+        final exceededSeconds = totalSeconds - widget.limitSeconds!;
+        if (exceededSeconds >= bugIntervalSeconds) {
+          bugCount = exceededSeconds ~/ bugIntervalSeconds;
+        }
+      }
+
+      // 현재 Android 오버레이는 최대 6마리
+      bugCount = bugCount.clamp(0, 6);
+
+      // 애벌레 개수가 바뀌었을 때만 Android에 전달
+      if (bugCount != _lastBugCount) {
+        _lastBugCount = bugCount;
+
+        if (bugCount > 0) {
+          await OverlayService.showWithBugCount(bugCount);
+        } else {
+          await OverlayService.hide();
+        }
+      }
+
+      // 진영 기준 오염도 계산
+      final status = _firebaseService.calculateFruitStatus(
+        totalElapsedSeconds: totalSeconds,
+        limitSeconds: widget.limitSeconds!,
+      );
+
+      final int pollution = status['pollution'] as int;
+      final String stateName = status['stateName'] as String;
+      final double damageProgress = status['damageProgress'] as double;
+
+      // 오염도가 1% 이상이 되면 DB 갱신 후 2단계(또는 3단계) 화면으로 자동 전환
+      if (pollution >= 1 && mounted && !_hasNavigated) {
+        _hasNavigated = true;
+        _timer?.cancel();
+
+        await _firebaseService.updateFruitState(
+          fruitState: stateName,
+          damageProgress: damageProgress,
+        );
+
+        if (!mounted) return;
+
+        if (stateName == 'damaged') {
+          Navigator.pushReplacement(
+            context,
+            MaterialPageRoute(
+              builder: (context) => DamagedStatusScreen(
+                fruit: widget.fruit,
+              ),
+            ),
+          );
+          return;
+        }
+
+        Navigator.pushReplacement(
+          context,
+          MaterialPageRoute(
+            builder: (context) => EatingStatusScreen(
+              fruit: widget.fruit,
+              pollution: pollution,
+              initialUsedMilliseconds: totalMilliseconds,
+              limitSeconds: widget.limitSeconds,
+              initialBugCount: _lastBugCount,
+            ),
+          ),
+        );
+      }
+    } catch (e) {
+      debugPrint('애벌레 업데이트 오류: $e');
+    } finally {
+      _isLoading = false;
+    }
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
+    if (_isDamaged) {
+      return DamagedStatusScreen(
+        fruit: widget.fruit,
+      );
+    }
+
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: const SystemUiOverlayStyle(
         // 위쪽 상태바
@@ -64,7 +226,7 @@ class FruitStatusScreen extends StatelessWidget {
 
                           // 선택한 과일 전달
                           child: _HealthyScene(
-                            fruit: fruit,
+                            fruit: widget.fruit,
                           ),
                         ),
                       ),
@@ -196,10 +358,7 @@ class _HealthyScene extends StatelessWidget {
           motion: MotionType.sun,
         ),
 
-        // ========================================
         // 선택한 과일에 따라 자동으로 이미지 변경
-        // ========================================
-
         Positioned(
           left: config?.left ?? 39,
           top: config?.top ?? 189,

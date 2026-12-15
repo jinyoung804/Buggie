@@ -1,0 +1,442 @@
+﻿import 'dart:async';
+import 'dart:math' as math;
+
+import 'package:buggie/widgets/character_animation.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+
+import '../models/fruit.dart';
+import '../fruits/fruit_config_map.dart';
+import '../services/usage_service.dart';
+import '../services/overlay_service.dart';
+
+class FruitStatusScreen extends StatefulWidget {
+  final Fruit fruit;
+  final int? initialUsedMilliseconds;
+  final int? limitSeconds;
+
+  const FruitStatusScreen({
+    super.key,
+    required this.fruit,
+    this.initialUsedMilliseconds,
+    this.limitSeconds,
+  });
+
+  @override
+  State<FruitStatusScreen> createState() =>
+      _FruitStatusScreenState();
+}
+
+class _FruitStatusScreenState extends State<FruitStatusScreen> {
+  static const double designWidth = 402;
+  static const double designHeight = 850;
+
+  Timer? _timer;
+
+  late int _usageStartTime;
+
+  int _lastBugCount = 0;
+
+  bool _isLoading = false;
+
+  @override
+  void initState() {
+    super.initState();
+
+    // ?ㅼ뿼???붾㈃???ㅼ뼱???쒖젏遺??異붽? 痢≪젙
+    _usageStartTime = DateTime.now().millisecondsSinceEpoch;
+
+    // 諛붾줈 ?좊쾶??媛쒖닔 ?뺤씤
+    _updateUsageTime();
+
+    // 1珥덈쭏???ъ슜 ?쒓컙 ?뺤씤
+    _timer = Timer.periodic(
+      const Duration(seconds: 1),
+          (_) {
+        _updateUsageTime();
+      },
+    );
+  }
+
+// ?ъ슜 ?쒓컙???곕Ⅸ ?좊쾶??媛쒖닔 媛깆떊
+  Future<void> _updateUsageTime() async {
+    if (widget.initialUsedMilliseconds == null ||
+        widget.limitSeconds == null) {
+      return;
+    }
+
+    if (_isLoading) return;
+
+    _isLoading = true;
+
+    try {
+      final usageTime =
+      await UsageService.getUsageTimeSince(_usageStartTime);
+
+      if (!mounted || usageTime == null) return;
+
+      final totalMilliseconds =
+          widget.initialUsedMilliseconds! + usageTime;
+
+      final totalSeconds = totalMilliseconds ~/ 1000;
+
+      // ?쒗븳 ?쒓컙???꾨떖?섎㈃ 1留덈━
+      // ?댄썑 5遺꾨쭏??1留덈━ 異붽?
+      int bugCount = 0;
+
+      if (totalSeconds >= widget.limitSeconds!) {
+        bugCount = 1 +
+            ((totalSeconds - widget.limitSeconds!) ~/ 300);
+      }
+
+      // ?꾩옱 Android ?ㅻ쾭?덉씠??理쒕? 6留덈━
+      bugCount = bugCount.clamp(0, 6);
+
+      // ?좊쾶??媛쒖닔媛 諛붾뚯뿀???뚮쭔 Android???꾨떖
+      if (bugCount != _lastBugCount) {
+        _lastBugCount = bugCount;
+
+        if (bugCount > 0) {
+          await OverlayService.showWithBugCount(bugCount);
+        } else {
+          await OverlayService.hide();
+        }
+      }
+    } catch (e) {
+      debugPrint('?좊쾶???낅뜲?댄듃 ?ㅻ쪟: $e');
+    } finally {
+      _isLoading = false;
+    }
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: const SystemUiOverlayStyle(
+        // ?꾩そ ?곹깭諛?
+        statusBarColor: Color(0xFF29AEEF),
+        statusBarIconBrightness: Brightness.dark,
+        statusBarBrightness: Brightness.light,
+
+        // ?꾨옒履??대퉬寃뚯씠??諛?
+        systemNavigationBarColor: Color(0xFFF7DEC8),
+        systemNavigationBarDividerColor: Color(0xFFF6DBC5),
+        systemNavigationBarIconBrightness: Brightness.dark,
+        systemNavigationBarContrastEnforced: false,
+      ),
+      child: Scaffold(
+        backgroundColor: const Color(0xFF29AEEF),
+        body: SafeArea(
+          bottom: false,
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              final double scale = math.min(
+                constraints.maxWidth / designWidth,
+                constraints.maxHeight / designHeight,
+              );
+
+              final double sceneWidth = designWidth * scale;
+              final double sceneHeight = designHeight * scale;
+
+              return Column(
+                children: [
+                  // ?ㅼ젣 ?쇨렇留??붾㈃
+                  Align(
+                    alignment: Alignment.topCenter,
+                    child: SizedBox(
+                      width: sceneWidth,
+                      height: sceneHeight,
+                      child: Transform.scale(
+                        scale: scale,
+                        alignment: Alignment.topLeft,
+                        child: SizedBox(
+                          width: designWidth,
+                          height: designHeight,
+
+                          // ?좏깮??怨쇱씪 ?꾨떖
+                          child: _HealthyScene(
+                            fruit: widget.fruit,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+
+                  // ?꾨옒履??⑤뒗 怨듦컙 踰좎씠吏???좎?
+                  const Expanded(
+                    child: SizedBox.expand(
+                      child: ColoredBox(
+                        color: Color(0xFFF6DBC5),
+                      ),
+                    ),
+                  ),
+                ],
+              );
+            },
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _HealthyScene extends StatelessWidget {
+  final Fruit fruit;
+
+  const _HealthyScene({
+    required this.fruit,
+  });
+
+  static const String statusPath = 'assets/images/status';
+
+  @override
+  Widget build(BuildContext context) {
+    // ?좏깮??怨쇱씪???ㅼ젙 媛?몄삤湲?
+    final config = fruitConfigMap[fruit.id];
+
+    // 怨듯넻 ?대?吏 諛곗튂 ?⑥닔
+    Widget image(
+        String name,
+        double left,
+        double top,
+        double width,
+        double height, {
+          MotionType? motion,
+        }) {
+      Widget imageWidget = Image.asset(
+        '$statusPath/$name.png',
+        fit: BoxFit.contain,
+        filterQuality: FilterQuality.high,
+      );
+
+      // ?좊땲硫붿씠?섏씠 ?덈뒗 寃쎌슦 ?곸슜
+      if (motion != null) {
+        imageWidget = CharacterAnimation(
+          type: motion,
+          child: imageWidget,
+        );
+      }
+
+      return Positioned(
+        left: left,
+        top: top,
+        width: width,
+        height: height,
+        child: imageWidget,
+      );
+    }
+
+    return Stack(
+      clipBehavior: Clip.hardEdge,
+      children: [
+        // ?꾩껜 ?섎뒛 諛곌꼍
+        const Positioned.fill(
+          child: ColoredBox(
+            color: Color(0xFF69C4F1),
+          ),
+        ),
+
+        // 珥덈줉????
+        const Positioned(
+          left: 0,
+          right: 0,
+          top: 498,
+          bottom: 74,
+          child: ColoredBox(
+            color: Color(0xFF08C94C),
+          ),
+        ),
+
+        // ?쇱そ ??援щ쫫
+        image(
+          'healthy_left_big_cloud',
+          8,
+          162,
+          127,
+          73,
+          motion: MotionType.slowCloud,
+        ),
+
+        // ?쇱そ ?묒? 援щ쫫
+        image(
+          'healthy_left_small_cloud',
+          89,
+          130,
+          74,
+          38,
+          motion: MotionType.slowCloud,
+        ),
+
+        // ?ㅻⅨ履?援щ쫫
+        image(
+          'healthy_right_cloud',
+          262,
+          128,
+          130,
+          73,
+          motion: MotionType.slowCloud,
+        ),
+
+        // ??
+        image(
+          'healthy_sun',
+          269,
+          145,
+          123,
+          123,
+          motion: MotionType.sun,
+        ),
+
+        // ?좏깮??怨쇱씪???곕씪 ?먮룞?쇰줈 ?대?吏 蹂寃?
+        Positioned(
+          left: config?.left ?? 39,
+          top: config?.top ?? 189,
+          width: config?.width ?? 331,
+          height: config?.height ?? 372,
+          child: Image.asset(
+            config?.healthyImage ?? fruit.imagePath,
+            fit: BoxFit.contain,
+            filterQuality: FilterQuality.high,
+          ),
+        ),
+
+        // ?몃????쀬옄由?
+        image(
+          'healthy_yellow_carpet',
+          0,
+          559,
+          402,
+          181,
+        ),
+
+        // ?꾨옒履??붾뵒
+        image(
+          'healthy_grass',
+          0,
+          733,
+          398,
+          46,
+        ),
+
+        // 怨좎뼇??
+        image(
+          'healthy_cat',
+          0,
+          349,
+          211,
+          257,
+          motion: MotionType.healthyCat,
+        ),
+
+        // ?좊쾶??
+        image(
+          'healthy_bug',
+          78,
+          505,
+          258,
+          173,
+          motion: MotionType.healthyBug,
+        ),
+
+        // ?ㅻⅨ履?苑?
+        image(
+          'healthy_flower2',
+          343,
+          506,
+          42,
+          77,
+        ),
+
+        // ?쇱そ 苑?
+        image(
+          'healthy_flower1',
+          9,
+          653,
+          42,
+          77,
+        ),
+
+        // 諛붽뎄??
+        image(
+          'healthy_basket',
+          221,
+          610,
+          149,
+          129,
+        ),
+
+        // 踰좎씠吏??諛붾떏 諛곌꼍
+        const Positioned(
+          left: 0,
+          right: 0,
+          top: 776,
+          bottom: 0,
+          child: ColoredBox(
+            color: Color(0xFFF6DBC5),
+          ),
+        ),
+
+        // 踰좎씠吏??諛붾떏 ?대?吏
+        Positioned(
+          left: 0,
+          right: 0,
+          top: 776,
+          bottom: 0,
+          child: Image.asset(
+            '$statusPath/healthy_underbar.png',
+            fit: BoxFit.fill,
+            filterQuality: FilterQuality.high,
+          ),
+        ),
+
+        // ?곷떒 ?뚮????ㅻ뜑
+        const Positioned(
+          top: 0,
+          left: 0,
+          right: 0,
+          height: 56,
+          child: ColoredBox(
+            color: Color(0xFF29AEEF),
+          ),
+        ),
+
+        // BUGGIE 濡쒓퀬
+        image(
+          'buggie',
+          146,
+          12,
+          110,
+          32,
+        ),
+
+        // ?꾨쾭嫄?硫붾돱
+        const Positioned(
+          top: 14,
+          right: 14,
+          width: 30,
+          height: 30,
+          child: Icon(
+            Icons.menu,
+            color: Colors.white,
+            size: 29,
+          ),
+        ),
+
+        // ?ㅼ뿼??諛?
+        image(
+          'healthy_bar',
+          40,
+          65,
+          321,
+          46,
+        ),
+      ],
+    );
+  }
+}
