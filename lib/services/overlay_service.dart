@@ -7,15 +7,21 @@ class OverlayService {
   static Future<bool> requestPermission() async {
     return await _channel.invokeMethod<bool>(
       'requestOverlayPermission',
-    ) ??
-        false;
+    ) ?? false;
   }
 
   static Future<bool> show() async {
     return await _channel.invokeMethod<bool>(
       'showTestOverlay',
-    ) ??
-        false;
+    ) ?? false;
+  }
+
+  // 애벌레 수를 지정해서 오버레이 실행
+  static Future<bool> showWithBugCount(int count) async {
+    return await _channel.invokeMethod<bool>(
+      'setOverlayBugCount',
+      {'count': count},
+    ) ?? false;
   }
 
   static Future<void> hide() async {

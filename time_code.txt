@@ -1,0 +1,725 @@
+﻿import 'dart:async';
+import 'dart:math';
+
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+
+import '../models/fruit.dart';
+import '../services/fruit_service.dart';
+import '../services/usage_service.dart';
+import 'fruit_status_screen.dart';
+
+class TimerScreen extends StatefulWidget {
+  final Fruit fruit;
+
+  const TimerScreen({
+    super.key,
+    required this.fruit,
+  });
+
+  @override
+  State<TimerScreen> createState() => _TimerScreenState();
+}
+
+class _TimerScreenState extends State<TimerScreen> {
+  // 媛쒕컻???뚯뒪???ㅼ젙
+  static const bool useTestTimer = false;
+  static const int testTimerSeconds = 30;
+
+  final FirebaseService _firebaseService = FirebaseService();
+
+  // 誘몄뀡 ?대쫫 ?낅젰 而⑦듃濡ㅻ윭
+  final TextEditingController _missionController = TextEditingController();
+
+  // ?ъ슜?먭? ?낅젰??誘몄뀡 ?대쫫
+  String _missionTitle = '';
+
+  Timer? _timer;
+
+  int? _usageStartTime;
+  int _pausedUsedMilliseconds = 0;
+  int _usedSeconds = 0;
+  int _totalUsedMilliseconds = 0;
+
+  bool _isStarted = false;
+  bool _isPaused = false;
+  bool _hasFinished = false;
+  bool _isLoadingUsageTime = false;
+
+  // ?꾩껜 ??대㉧ ?쒓컙
+  int get totalDurationSeconds {
+    if (useTestTimer) {
+      return testTimerSeconds;
+    }
+
+    return widget.fruit.limitMinutes * 60;
+  }
+
+  // ?쒗븳 ?쒓컙 ?띿뒪??
+  String get limitTimeText {
+    if (useTestTimer) {
+      return '$testTimerSeconds珥?;
+    }
+
+    final minutes = widget.fruit.limitMinutes;
+
+    if (minutes >= 60) {
+      final hours = minutes ~/ 60;
+      final remainingMinutes = minutes % 60;
+
+      if (remainingMinutes == 0) {
+        return '$hours?쒓컙';
+      }
+
+      return '$hours?쒓컙 $remainingMinutes遺?;
+    }
+
+    return '$minutes遺?;
+  }
+
+  // ?⑥? ?쒓컙
+  Duration get _remainingDuration {
+    final remaining = totalDurationSeconds - _usedSeconds;
+
+    return Duration(
+      seconds: remaining.clamp(0, totalDurationSeconds).toInt(),
+    );
+  }
+
+  // ?⑥? ?쒓컙 鍮꾩쑉
+  double get remainingProgress {
+    if (totalDurationSeconds <= 0) {
+      return 0;
+    }
+
+    return (_remainingDuration.inSeconds / totalDurationSeconds)
+        .clamp(0.0, 1.0)
+        .toDouble();
+  }
+
+  // 吏?섍컙 ?쒓컙 鍮꾩쑉
+  double get elapsedProgress {
+    return (1.0 - remainingProgress).clamp(0.0, 1.0).toDouble();
+  }
+
+  // ?꾩옱 ?대????쒓컖
+  String get currentClockTime {
+    final now = DateTime.now();
+
+    final hour = now.hour.toString().padLeft(2, '0');
+    final minute = now.minute.toString().padLeft(2, '0');
+
+    return '$hour:$minute';
+  }
+
+  // ?⑥? ?쒓컙 ?쒖떆
+  String get formattedRemainingTime {
+    final totalSeconds = _remainingDuration.inSeconds;
+
+    final hours = totalSeconds ~/ 3600;
+    final minutes = (totalSeconds ~/ 60) % 60;
+    final seconds = totalSeconds % 60;
+
+    if (hours > 0) {
+      return '${hours.toString().padLeft(2, '0')}:'
+          '${minutes.toString().padLeft(2, '0')}:'
+          '${seconds.toString().padLeft(2, '0')}';
+    }
+
+    return '${minutes.toString().padLeft(2, '0')}:'
+        '${seconds.toString().padLeft(2, '0')}';
+  }
+
+  @override
+  void initState() {
+    super.initState();
+  }
+
+  // 誘몄뀡 ?쒖옉
+  Future<void> _startMission() async {
+    if (_isStarted || _hasFinished) {
+      return;
+    }
+
+    // ?ㅻ낫???リ린
+    FocusScope.of(context).unfocus();
+
+    // ?뚯뒪??紐⑤뱶???뚮뒗 ?뚯뒪???쒓컙 湲곗?(珥?-> 遺??щ┝), ?꾨땲硫?怨쇱씪 ?쒗븳 ?쒓컙
+    final int effectiveLimitMinutes = useTestTimer
+        ? (testTimerSeconds / 60).ceil()
+        : widget.fruit.limitMinutes;
+
+    final bool isStartedSaved = await _firebaseService.saveTimerStart(
+      fruitId: widget.fruit.id,
+      limitMinutes: effectiveLimitMinutes,
+    );
+
+    if (!mounted) return;
+
+    if (!isStartedSaved) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('??대㉧ ?쒖옉 ??μ뿉 ?ㅽ뙣?덉뒿?덈떎. ?ㅼ떆 ?쒕룄??二쇱꽭??'),
+        ),
+      );
+      return;
+    }
+
+    final inputTitle = _missionController.text.trim();
+
+    setState(() {
+      _missionTitle = inputTitle;
+      _isStarted = true;
+      _isPaused = false;
+
+      _usageStartTime = DateTime.now().millisecondsSinceEpoch;
+
+      _pausedUsedMilliseconds = 0;
+      _totalUsedMilliseconds = 0;
+      _usedSeconds = 0;
+    });
+
+    _timer?.cancel();
+
+    _timer = Timer.periodic(
+      const Duration(seconds: 1),
+          (_) {
+        _loadUsageTime();
+      },
+    );
+
+    _loadUsageTime();
+  }
+
+  // ?ㅼ젣 ?ㅻ쭏?명룿 ?ъ슜 ?쒓컙 媛?몄삤湲?
+  Future<void> _loadUsageTime() async {
+    if (!_isStarted ||
+        _isPaused ||
+        _hasFinished ||
+        _isLoadingUsageTime) {
+      return;
+    }
+
+    final startTime = _usageStartTime;
+
+    if (startTime == null) {
+      return;
+    }
+
+    _isLoadingUsageTime = true;
+
+    try {
+      final usageTime = await UsageService.getUsageTimeSince(startTime);
+
+      if (!mounted || _isPaused || _hasFinished) {
+        return;
+      }
+
+      if (usageTime == null) {
+        return;
+      }
+
+      final totalMilliseconds = _pausedUsedMilliseconds + usageTime;
+      final totalSeconds = totalMilliseconds ~/ 1000;
+
+      // 怨쇱씪 ?쒗븳 ?쒓컙???꾨떖?섎㈃ ?ㅼ뿼???붾㈃?쇰줈 ?대룞
+      if (totalSeconds >= totalDurationSeconds) {
+        await _finishTimer(totalMilliseconds);
+        return;
+      }
+
+      setState(() {
+        _totalUsedMilliseconds = totalMilliseconds;
+        _usedSeconds = totalSeconds;
+      });
+    } finally {
+      _isLoadingUsageTime = false;
+    }
+  }
+
+  // ??대㉧ 醫낅즺 ???ㅼ뿼???붾㈃?쇰줈 ?대룞
+  Future<void> _finishTimer(int totalMilliseconds) async {
+    if (_hasFinished || !mounted) {
+      return;
+    }
+
+    _timer?.cancel();
+
+    setState(() {
+      _hasFinished = true;
+      _usedSeconds = totalDurationSeconds;
+      _totalUsedMilliseconds = totalMilliseconds;
+    });
+
+    // DB?먮룄 ??대㉧ 醫낅즺(isTimerRunning: false) ?곹깭 湲곕줉
+    await _firebaseService.stopTimer();
+
+    if (!mounted) {
+      return;
+    }
+
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) {
+        return;
+      }
+
+      Navigator.pushReplacement(
+        context,
+        MaterialPageRoute(
+          settings: RouteSettings(
+            arguments: {
+              'title': _missionTitle,
+              'limitSeconds': totalDurationSeconds,
+              'initialUsedMilliseconds': totalMilliseconds,
+            },
+          ),
+          builder: (context) => FruitStatusScreen(
+            fruit: widget.fruit,
+          ),
+        ),
+      );
+    });
+  }
+
+  // ?쇱떆?뺤? 諛??ъ떆??
+  Future<void> _togglePause() async {
+    if (!_isStarted || _hasFinished) {
+      return;
+    }
+
+    if (_isPaused) {
+      // ?ъ떆??
+      await _firebaseService.resumeTimer();
+      if (!mounted) return;
+
+      setState(() {
+        _isPaused = false;
+        _usageStartTime = DateTime.now().millisecondsSinceEpoch;
+      });
+
+      _timer?.cancel();
+
+      _timer = Timer.periodic(
+        const Duration(seconds: 1),
+            (_) {
+          _loadUsageTime();
+        },
+      );
+
+      _loadUsageTime();
+    } else {
+      // ??대㉧ 以묒?
+      _timer?.cancel();
+
+      setState(() {
+        _isPaused = true;
+      });
+
+      final startTime = _usageStartTime;
+
+      if (startTime != null) {
+        final usageTime = await UsageService.getUsageTimeSince(startTime);
+
+        if (!mounted) return;
+
+        if (usageTime != null) {
+          _totalUsedMilliseconds = _pausedUsedMilliseconds + usageTime;
+        }
+      }
+
+      if (!mounted) return;
+
+      final totalSeconds = _totalUsedMilliseconds ~/ 1000;
+
+      // ?쇱떆?뺤? ?쒖젏???쒗븳 ?쒓컙???섏뿀?ㅻ㈃ ?대룞
+      if (totalSeconds >= totalDurationSeconds) {
+        await _finishTimer(_totalUsedMilliseconds);
+        return;
+      }
+
+      await _firebaseService.pauseTimer();
+      if (!mounted) return;
+
+      setState(() {
+        _pausedUsedMilliseconds = _totalUsedMilliseconds;
+        _usedSeconds = totalSeconds;
+      });
+    }
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    _missionController.dispose();
+    super.dispose();
+  }
+
+  // ?곷떒 濡쒓퀬
+  Widget _buildHeader(BuildContext context) {
+    final screenHeight = MediaQuery.of(context).size.height;
+    final topPadding = MediaQuery.of(context).padding.top;
+    final barContentHeight = screenHeight / 11;
+
+    return Container(
+      width: double.infinity,
+      height: topPadding + barContentHeight,
+      padding: EdgeInsets.only(top: topPadding),
+      color: const Color(0xFF29AEEF),
+      child: SizedBox(
+        height: barContentHeight,
+        child: Stack(
+          alignment: Alignment.center,
+          clipBehavior: Clip.none,
+          children: [
+            Transform.scale(
+              scale: 2.1,
+              child: Image.asset(
+                'assets/images/logo.png',
+                height: barContentHeight * 0.85,
+                fit: BoxFit.contain,
+                filterQuality: FilterQuality.high,
+              ),
+            ),
+            Align(
+              alignment: Alignment.centerRight,
+              child: Padding(
+                padding: const EdgeInsets.only(right: 8),
+                child: IconButton(
+                  onPressed: () {},
+                  icon: const Icon(
+                    Icons.menu,
+                    color: Colors.white,
+                    size: 28,
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  // ?곷떒 吏꾪뻾 諛?
+  Widget _buildProgressBar() {
+    return Row(
+      children: [
+        Expanded(
+          child: Container(
+            height: 38,
+            padding: const EdgeInsets.all(4),
+            decoration: BoxDecoration(
+              color: const Color(0xFF299BF2),
+              borderRadius: BorderRadius.circular(20),
+              boxShadow: const [
+                BoxShadow(
+                  color: Color(0xFF1D7CBD),
+                  offset: Offset(0, 4),
+                ),
+              ],
+            ),
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(16),
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: FractionallySizedBox(
+                  widthFactor: remainingProgress,
+                  heightFactor: 1,
+                  child: Container(
+                    decoration: BoxDecoration(
+                      color: const Color(0xFF8DE855),
+                      borderRadius: BorderRadius.circular(16),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+        const SizedBox(width: 16),
+        GestureDetector(
+          onTap: _isStarted ? _togglePause : null,
+          child: Opacity(
+            opacity: !_isStarted
+                ? 0.4
+                : _isPaused
+                ? 0.6
+                : 1,
+            child: Image.asset(
+              'assets/images/pause_button.png',
+              width: 50,
+              height: 50,
+              fit: BoxFit.contain,
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  // 怨좎뼇???쒓퀎
+  Widget _buildCatClock() {
+    return Center(
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(
+          maxWidth: 380,
+        ),
+        child: AspectRatio(
+          aspectRatio: 1,
+          child: Stack(
+            alignment: Alignment.center,
+            children: [
+              Positioned.fill(
+                child: Image.asset(
+                  'assets/images/cat_clock.png',
+                  fit: BoxFit.contain,
+                  filterQuality: FilterQuality.high,
+                ),
+              ),
+              FractionallySizedBox(
+                widthFactor: 0.70,
+                heightFactor: 0.70,
+                child: CustomPaint(
+                  painter: OrangeClockProgressPainter(
+                    progress: elapsedProgress,
+                  ),
+                ),
+              ),
+              FractionallySizedBox(
+                widthFactor: 0.265,
+                heightFactor: 0.265,
+                child: Image.asset(
+                  'assets/images/cat_clock_face.png',
+                  fit: BoxFit.contain,
+                  filterQuality: FilterQuality.high,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  // ?꾩옱 ?쒓컙 諛??⑥? ?쒓컙 移대뱶
+  Widget _buildTimeCard() {
+    return Container(
+      width: 260,
+      padding: const EdgeInsets.symmetric(
+        vertical: 16,
+        horizontal: 20,
+      ),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(32),
+        boxShadow: const [
+          BoxShadow(
+            color: Color(0xFF43A3E2),
+            offset: Offset(0, 8),
+          ),
+        ],
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              const Icon(
+                Icons.access_time,
+                color: Color(0xFF51C0FF),
+                size: 15,
+              ),
+              const SizedBox(width: 5),
+              Text(
+                currentClockTime,
+                style: const TextStyle(
+                  color: Color(0xFF51C0FF),
+                  fontSize: 20,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Text(
+            formattedRemainingTime,
+            style: const TextStyle(
+              color: Color(0xFF2FA2FF),
+              fontSize: 42,
+              fontWeight: FontWeight.w900,
+              letterSpacing: -1,
+            ),
+          ),
+          const SizedBox(height: 4),
+          const Text(
+            'Timer',
+            style: TextStyle(
+              color: Color(0xFF75C7FF),
+              fontSize: 12,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+          if (_isPaused)
+            const Padding(
+              padding: EdgeInsets.only(top: 4),
+              child: Text(
+                'PAUSED',
+                style: TextStyle(
+                  color: Color(0xFFFF8A65),
+                  fontSize: 12,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+            ),
+          if (useTestTimer)
+            const Padding(
+              padding: EdgeInsets.only(top: 4),
+              child: Text(
+                'TEST MODE',
+                style: TextStyle(
+                  color: Colors.redAccent,
+                  fontSize: 11,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  // 誘몄뀡 ?쒖옉 踰꾪듉
+  Widget _buildStartButton() {
+    return Container(
+      width: 260,
+      height: 56,
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(28),
+        boxShadow: const [
+          BoxShadow(
+            color: Color(0xFF1991D5),
+            offset: Offset(0, 6),
+          ),
+        ],
+      ),
+      child: ElevatedButton(
+        onPressed: _startMission,
+        style: ElevatedButton.styleFrom(
+          backgroundColor: const Color(0xFF29AEEF),
+          foregroundColor: Colors.white,
+          elevation: 0,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(28),
+          ),
+        ),
+        child: const Text(
+          'START',
+          style: TextStyle(
+            fontSize: 23,
+            fontWeight: FontWeight.w900,
+            letterSpacing: 2,
+          ),
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: const SystemUiOverlayStyle(
+        statusBarColor: Colors.transparent,
+        statusBarIconBrightness: Brightness.light,
+      ),
+      child: Scaffold(
+        resizeToAvoidBottomInset: true,
+        body: Container(
+          width: double.infinity,
+          height: double.infinity,
+          decoration: const BoxDecoration(
+            image: DecorationImage(
+              image: AssetImage(
+                'assets/images/time_screen_background.png',
+              ),
+              fit: BoxFit.cover,
+            ),
+          ),
+          child: Column(
+            children: [
+              _buildHeader(context),
+              Expanded(
+                child: SafeArea(
+                  top: false,
+                  child: SingleChildScrollView(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 20,
+                      vertical: 20,
+                    ),
+                    child: Column(
+                      children: [
+                        _buildProgressBar(),
+                        const SizedBox(height: 20),
+                        _buildCatClock(),
+                        const SizedBox(height: 16),
+                        _buildTimeCard(),
+                        const SizedBox(height: 24),
+                        if (!_isStarted) _buildStartButton(),
+                        const SizedBox(height: 20),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+// 怨좎뼇???쒓퀎 二쇳솴??吏꾪뻾 ?곸뿭
+class OrangeClockProgressPainter extends CustomPainter {
+  final double progress;
+
+  OrangeClockProgressPainter({
+    required this.progress,
+  });
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()
+      ..color = const Color(0xFFFFC076)
+      ..style = PaintingStyle.fill;
+
+    final center = Offset(
+      size.width / 2,
+      size.height / 2,
+    );
+
+    final radius = size.width / 2;
+
+    const startAngle = -pi / 2;
+
+    final sweepAngle = 2 * pi * progress.clamp(0.0, 1.0);
+
+    canvas.drawArc(
+      Rect.fromCircle(
+        center: center,
+        radius: radius,
+      ),
+      startAngle,
+      sweepAngle,
+      true,
+      paint,
+    );
+  }
+
+  @override
+  bool shouldRepaint(
+      covariant OrangeClockProgressPainter oldDelegate,
+      ) {
+    return oldDelegate.progress != progress;
+  }
+}

@@ -1,4 +1,6 @@
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:google_sign_in/google_sign_in.dart'; // 추가
+
 
 class AuthService {
   final FirebaseAuth _auth = FirebaseAuth.instance;
@@ -52,9 +54,10 @@ class AuthService {
   // 5. 현재 로그인된 사용자 UID 반환
   String? getCurrentUserUid() => _auth.currentUser?.uid;
 
-  // 6. 로그아웃
+// 6. 로그아웃
   Future<bool> logout() async {
     try {
+      await GoogleSignIn.instance.signOut(); // 추가 (구글 계정 선택 초기화)
       await _auth.signOut();
       return true;
     } catch (e) {
