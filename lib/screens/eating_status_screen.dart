@@ -1,3 +1,4 @@
+
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -14,11 +15,10 @@ import 'damaged_status_screen.dart';
 class EatingStatusScreen extends StatefulWidget {
   final Fruit fruit;
 
-  // 초기 오염도 전달받기
+  // 초기 오염도
   final int pollution;
 
-  // 실시간 스마트폰 사용 시간 측정을 위한 선택적 파라미터
-  // (미리보기 모드나 세션 복구 진입 시에는 null일 수 있음)
+  // 1단계에서 전달받은 사용 시간 및 제한 시간
   final int? initialUsedMilliseconds;
   final int? limitSeconds;
   final int initialBugCount;
@@ -35,19 +35,22 @@ class EatingStatusScreen extends StatefulWidget {
   static const String path = 'assets/images/status';
 
   @override
-  State<EatingStatusScreen> createState() => _EatingStatusScreenState();
+  State<EatingStatusScreen> createState() =>
+      _EatingStatusScreenState();
 }
 
-class _EatingStatusScreenState extends State<EatingStatusScreen> {
-  static const int bugIntervalSeconds = 30; // 타이머 종료 후 5분마다 1마리
-
-  final FirebaseService _firebaseService = FirebaseService();
+class _EatingStatusScreenState
+    extends State<EatingStatusScreen> {
+  final FirebaseService _firebaseService =
+  FirebaseService();
 
   Timer? _timer;
+
   late int _usageStartTime;
   late int _currentPollution;
   late int _lastBugCount;
 
+  int? _lastSavedPollution;
   int? _effectiveInitialUsedMs;
   int? _effectiveLimitSeconds;
 
@@ -58,43 +61,65 @@ class _EatingStatusScreenState extends State<EatingStatusScreen> {
   void initState() {
     super.initState();
 
-    _currentPollution = widget.pollution.clamp(0, 100);
-    _lastBugCount = widget.initialBugCount;
-    _usageStartTime = DateTime.now().millisecondsSinceEpoch;
+    _currentPollution =
+        widget.pollution.clamp(0, 100);
 
-    _effectiveInitialUsedMs = widget.initialUsedMilliseconds;
-    _effectiveLimitSeconds = widget.limitSeconds;
+    _lastBugCount = widget.initialBugCount;
+
+    _usageStartTime =
+        DateTime.now().millisecondsSinceEpoch;
+
+    _effectiveInitialUsedMs =
+        widget.initialUsedMilliseconds;
+
+    _effectiveLimitSeconds =
+        widget.limitSeconds;
 
     _initTracking();
   }
 
   Future<void> _initTracking() async {
-    // 1단계에서 전달받은 사용 시간이 있다면 바로 실시간 추적 시작
-    if (_effectiveInitialUsedMs != null && _effectiveLimitSeconds != null) {
+    // 1단계에서 전달받은 값이 있으면 바로 추적
+    if (_effectiveInitialUsedMs != null &&
+        _effectiveLimitSeconds != null) {
       _startRealtimeTimer();
       return;
     }
 
-    // 앱 재실행 복구(_RestoreSessionScreen)로 바로 들어온 경우 DB에서 기준 시간 복원
-    final data = await _firebaseService.getCurrentFruit();
+    // 앱 재실행 시 Firebase 데이터 복구
+    final data =
+    await _firebaseService.getCurrentFruit();
+
     if (!mounted || data == null) return;
 
     final int limitMinutes =
-        (data['limitMinutes'] as num?)?.toInt() ?? widget.fruit.limitMinutes;
-    final int limitSec = limitMinutes * 60;
+        (data['limitMinutes'] as num?)?.toInt() ??
+            widget.fruit.limitMinutes;
+
+    final int limitSec =
+        (data['limitSeconds'] as num?)?.toInt() ??
+            limitMinutes * 60;
 
     if (limitSec <= 0) return;
 
-    // 현재 오염도 퍼센트를 역산하여 시작 시점의 누적 사용 시간 복원
-    final double halfLimit = limitSec * 0.5;
-    final int recoveredOvertimeSec =
-    ((_currentPollution / 100.0) * halfLimit).round();
-    final int recoveredTotalUsedMs = (limitSec + recoveredOvertimeSec) * 1000;
+    // 저장된 사용 시간을 우선 사용
+    // 기존 데이터는 오염도를 이용하여 복원
+    final int recoveredTotalUsedMs =
+        (data['usedMilliseconds'] as num?)?.toInt() ??
+            (limitSec +
+                ((_currentPollution / 100.0) *
+                    FirebaseService
+                        .damageLimitSeconds)
+                    .round()) *
+                1000;
 
     setState(() {
       _effectiveLimitSeconds = limitSec;
-      _effectiveInitialUsedMs = recoveredTotalUsedMs;
-      _usageStartTime = DateTime.now().millisecondsSinceEpoch;
+      _effectiveInitialUsedMs =
+          recoveredTotalUsedMs;
+
+      _usageStartTime =
+          DateTime.now().millisecondsSinceEpoch;
     });
 
     _startRealtimeTimer();
@@ -102,6 +127,7 @@ class _EatingStatusScreenState extends State<EatingStatusScreen> {
 
   void _startRealtimeTimer() {
     _timer?.cancel();
+
     _updatePollutionAndBugs();
 
     _timer = Timer.periodic(
@@ -112,6 +138,7 @@ class _EatingStatusScreenState extends State<EatingStatusScreen> {
     );
   }
 
+  // 실시간 오염도 및 애벌레 개수 갱신
   Future<void> _updatePollutionAndBugs() async {
     if (_effectiveInitialUsedMs == null ||
         _effectiveLimitSeconds == null ||
@@ -124,78 +151,115 @@ class _EatingStatusScreenState extends State<EatingStatusScreen> {
 
     try {
       final usageTime =
-      await UsageService.getUsageTimeSince(_usageStartTime);
+      await UsageService.getUsageTimeSince(
+        _usageStartTime,
+      );
 
-      if (!mounted || usageTime == null || _hasNavigatedToDamaged) return;
-
-      final totalMilliseconds = _effectiveInitialUsedMs! + usageTime;
-      final totalSeconds = totalMilliseconds ~/ 1000;
-      final limitSeconds = _effectiveLimitSeconds!;
-
-      // 1. 친구 로직 그대로 유지: 5분마다 Android 오버레이 애벌레 개수 갱신
-      int bugCount = 0;
-      if (totalSeconds > limitSeconds) {
-        final exceededSeconds = totalSeconds - limitSeconds;
-        if (exceededSeconds >= bugIntervalSeconds) {
-          bugCount = exceededSeconds ~/ bugIntervalSeconds;
-        }
-      }
-      bugCount = bugCount.clamp(0, 6);
-
-      if (bugCount != _lastBugCount) {
-        _lastBugCount = bugCount;
-        if (bugCount > 0) {
-          await OverlayService.showWithBugCount(bugCount);
-        } else {
-          await OverlayService.hide();
-        }
+      if (!mounted ||
+          usageTime == null ||
+          _hasNavigatedToDamaged) {
+        return;
       }
 
-      // 2. 실시간 오염도 계산
-      final status = _firebaseService.calculateFruitStatus(
+      final totalMilliseconds =
+          _effectiveInitialUsedMs! + usageTime;
+
+      final totalSeconds =
+          totalMilliseconds ~/ 1000;
+
+      final limitSeconds =
+      _effectiveLimitSeconds!;
+
+      // 1단계와 동일한 공통 기준으로 계산
+      final status =
+      _firebaseService.calculateFruitStatus(
         totalElapsedSeconds: totalSeconds,
         limitSeconds: limitSeconds,
       );
 
-      final int nextPollution = status['pollution'] as int;
-      final String stateName = status['stateName'] as String;
-      final double damageProgress = status['damageProgress'] as double;
+      final int bugCount =
+      status['bugCount'] as int;
 
-      // 오염도가 변했을 때만 UI 게이지 갱신 및 DB 동기화
+      final int nextPollution =
+      status['pollution'] as int;
+
+      final String stateName =
+      status['stateName'] as String;
+
+      final double damageProgress =
+      status['damageProgress'] as double;
+
+      debugPrint(
+        '[BUGGIE 2단계] '
+            'totalSec=$totalSeconds, '
+            'limitSec=$limitSeconds, '
+            'pollution=$nextPollution, '
+            'bugCount=$bugCount',
+      );
+
+      // 애벌레 개수 변경 시 오버레이 갱신
+      // 오염도 100% 도달 시 애벌레 제거
+      if (stateName == 'damaged' ||
+          bugCount != _lastBugCount) {
+        if (bugCount > 0) {
+          await OverlayService.showWithBugCount(
+            bugCount,
+          );
+        } else {
+          await OverlayService.hide();
+        }
+
+        _lastBugCount = bugCount;
+      }
+
+      if (!mounted) return;
+
+      // 실시간 오염도 게이지 갱신
       if (nextPollution != _currentPollution) {
         setState(() {
           _currentPollution = nextPollution;
         });
+      }
 
-        await _firebaseService.updateFruitState(
-          fruitState: stateName,
-          damageProgress: damageProgress,
+      // Firebase 오염도 및 사용 시간 저장
+      if (_lastSavedPollution != nextPollution ||
+          stateName == 'damaged') {
+        _lastSavedPollution = nextPollution;
+
+        unawaited(
+          _firebaseService.updateFruitState(
+            fruitState: stateName,
+            damageProgress: damageProgress,
+            usedMilliseconds: totalMilliseconds,
+            limitSeconds: limitSeconds,
+          ).then<void>((_) {}),
         );
       }
 
-      // 3. 오염도가 100%에 도달하면 3단계(DamagedStatusScreen)로 자동 전환
-      if (nextPollution >= 100 && mounted && !_hasNavigatedToDamaged) {
+      // 오염도 100%: 3단계로 전환
+      if (stateName == 'damaged') {
         _hasNavigatedToDamaged = true;
         _timer?.cancel();
 
-        await _firebaseService.updateFruitState(
-          fruitState: 'damaged',
-          damageProgress: 1.0,
+        unawaited(
+          _firebaseService
+              .stopTimer()
+              .then<void>((_) {}),
         );
-
-        if (!mounted) return;
 
         Navigator.pushReplacement(
           context,
           MaterialPageRoute(
-            builder: (context) => DamagedStatusScreen(
+            builder: (_) => DamagedStatusScreen(
               fruit: widget.fruit,
             ),
           ),
         );
       }
     } catch (e) {
-      debugPrint('[EatingStatusScreen] 실시간 오염도 갱신 오류: $e');
+      debugPrint(
+        '[EatingStatusScreen] 실시간 오염도 갱신 오류: $e',
+      );
     } finally {
       _isLoading = false;
     }
@@ -212,8 +276,8 @@ class _EatingStatusScreenState extends State<EatingStatusScreen> {
     final double targetPollution =
     _currentPollution.clamp(0, 100).toDouble();
 
-    // 블루베리 여부 확인
-    final isBlueberry = widget.fruit.id == 'blueberry';
+    final isBlueberry =
+        widget.fruit.id == 'blueberry';
 
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: const SystemUiOverlayStyle(
@@ -222,8 +286,10 @@ class _EatingStatusScreenState extends State<EatingStatusScreen> {
         statusBarBrightness: Brightness.light,
 
         systemNavigationBarColor: Color(0xFFFFE39A),
-        systemNavigationBarDividerColor: Color(0xFFFFE39A),
-        systemNavigationBarIconBrightness: Brightness.dark,
+        systemNavigationBarDividerColor:
+        Color(0xFFFFE39A),
+        systemNavigationBarIconBrightness:
+        Brightness.dark,
         systemNavigationBarContrastEnforced: false,
       ),
       child: Scaffold(
@@ -235,10 +301,7 @@ class _EatingStatusScreenState extends State<EatingStatusScreen> {
               final w = constraints.maxWidth;
               final h = constraints.maxHeight;
 
-              // =========================
               // 이미지 및 애니메이션 배치
-              // =========================
-
               Widget image(
                   String name,
                   double x,
@@ -290,10 +353,7 @@ class _EatingStatusScreenState extends State<EatingStatusScreen> {
                 );
               }
 
-              // =========================
               // 오염도 변화 애니메이션
-              // =========================
-
               return TweenAnimationBuilder<double>(
                 tween: Tween<double>(
                   begin: targetPollution,
@@ -308,15 +368,13 @@ class _EatingStatusScreenState extends State<EatingStatusScreen> {
                     currentPollution,
                     child,
                     ) {
-                  final progress = currentPollution / 100;
+                  final progress =
+                      currentPollution / 100;
 
                   return Stack(
                     clipBehavior: Clip.hardEdge,
                     children: [
-                      // =========================
                       // 1. 하늘 배경
-                      // =========================
-
                       const Positioned.fill(
                         child: ColoredBox(
                           color: Color(0xFFB4E1FF),
@@ -334,51 +392,29 @@ class _EatingStatusScreenState extends State<EatingStatusScreen> {
                         ),
                       ),
 
-                      // =========================
                       // 2. 구름
-                      // =========================
-
-                      // 왼쪽 큰 구름
                       image(
                         'eating_left_big_cloud',
-                        -10,
-                        185,
-                        138,
-                        77,
+                        -10, 185, 138, 77,
                       ),
 
-                      // 왼쪽 작은 구름
                       image(
                         'eating_left_small_cloud',
-                        90,
-                        150,
-                        80,
-                        43,
+                        90, 150, 80, 43,
                       ),
 
-                      // 오른쪽 큰 구름
                       image(
                         'eating_right_cloud',
-                        290,
-                        145,
-                        130,
-                        77,
+                        290, 145, 130, 77,
                       ),
 
-                      // 오른쪽 작은 구름
                       image(
                         'eating_right_small_cloud',
-                        250,
-                        252,
-                        110,
-                        60,
+                        250, 252, 110, 60,
                       ),
 
-                      // =========================
                       // 3. 선택한 과일
-                      // 갉아 먹힌 자국 포함
-                      // =========================
-
+                      // 오염도에 따라 갉아 먹힌 자국 변화
                       Positioned.fill(
                         child: EatingFruit(
                           fruit: widget.fruit,
@@ -386,10 +422,7 @@ class _EatingStatusScreenState extends State<EatingStatusScreen> {
                         ),
                       ),
 
-                      // =========================
                       // 4. 사다리
-                      // =========================
-
                       image(
                         'eating_ladder',
                         isBlueberry ? 225 : 215,
@@ -398,10 +431,7 @@ class _EatingStatusScreenState extends State<EatingStatusScreen> {
                         isBlueberry ? 176 : 220,
                       ),
 
-                      // =========================
                       // 5. 과일 위 애벌레
-                      // =========================
-
                       image(
                         'eating_bug1',
                         isBlueberry ? 170 : 150,
@@ -410,10 +440,7 @@ class _EatingStatusScreenState extends State<EatingStatusScreen> {
                         isBlueberry ? 146 : 195,
                       ),
 
-                      // =========================
                       // 6. 바닥 애벌레
-                      // =========================
-
                       image(
                         'eating_bug2',
                         isBlueberry ? 10 : -5,
@@ -422,10 +449,7 @@ class _EatingStatusScreenState extends State<EatingStatusScreen> {
                         isBlueberry ? 135 : 180,
                       ),
 
-                      // =========================
                       // 7. 아래쪽 잔디
-                      // =========================
-
                       Positioned(
                         left: 0,
                         right: 0,
@@ -434,14 +458,12 @@ class _EatingStatusScreenState extends State<EatingStatusScreen> {
                         child: Image.asset(
                           '${EatingStatusScreen.path}/healthy_grass.png',
                           fit: BoxFit.fill,
-                          filterQuality: FilterQuality.high,
+                          filterQuality:
+                          FilterQuality.high,
                         ),
                       ),
 
-                      // =========================
                       // 8. 노란색 바닥
-                      // =========================
-
                       Positioned(
                         left: 0,
                         right: 0,
@@ -452,17 +474,15 @@ class _EatingStatusScreenState extends State<EatingStatusScreen> {
                         ),
                       ),
 
-                      // =========================
                       // 9. 상단 파란색 헤더
-                      // =========================
-
                       Positioned(
                         top: 0,
                         left: 0,
                         right: 0,
                         height: h * 0.08,
                         child: Container(
-                          color: const Color(0xFF29AEEF),
+                          color:
+                          const Color(0xFF29AEEF),
                           child: Stack(
                             children: [
                               // BUGGIE 로고
@@ -490,10 +510,7 @@ class _EatingStatusScreenState extends State<EatingStatusScreen> {
                         ),
                       ),
 
-                      // =========================
-                      // 10. 오염도 게이지
-                      // =========================
-
+                      // 10. 실시간 오염도 게이지
                       Positioned(
                         top: h * 0.105,
                         left: w * 0.095,
@@ -502,7 +519,8 @@ class _EatingStatusScreenState extends State<EatingStatusScreen> {
                         child: Container(
                           decoration: BoxDecoration(
                             color: Colors.white,
-                            borderRadius: BorderRadius.circular(30),
+                            borderRadius:
+                            BorderRadius.circular(30),
                             boxShadow: const [
                               BoxShadow(
                                 color: Color(0xFF36A9EF),
@@ -511,35 +529,47 @@ class _EatingStatusScreenState extends State<EatingStatusScreen> {
                             ],
                           ),
                           child: Padding(
-                            padding: const EdgeInsets.all(4),
+                            padding:
+                            const EdgeInsets.all(4),
                             child: Row(
                               children: [
                                 Expanded(
                                   child: Stack(
-                                    alignment: Alignment.centerLeft,
+                                    alignment:
+                                    Alignment.centerLeft,
                                     children: [
                                       // 노란색 게이지
                                       FractionallySizedBox(
                                         widthFactor: progress,
                                         heightFactor: 1,
                                         child: Container(
-                                          decoration: BoxDecoration(
-                                            color: const Color(0xFFFFD36B),
+                                          decoration:
+                                          BoxDecoration(
+                                            color: const Color(
+                                              0xFFFFD36B,
+                                            ),
                                             borderRadius:
-                                            BorderRadius.circular(30),
+                                            BorderRadius
+                                                .circular(30),
                                           ),
                                         ),
                                       ),
 
                                       // 오염도 텍스트
                                       const Padding(
-                                        padding: EdgeInsets.only(left: 8),
+                                        padding:
+                                        EdgeInsets.only(
+                                          left: 8,
+                                        ),
                                         child: Text(
                                           '오염도',
                                           style: TextStyle(
                                             fontSize: 12,
-                                            fontWeight: FontWeight.bold,
-                                            color: Color(0xFF655032),
+                                            fontWeight:
+                                            FontWeight.bold,
+                                            color: Color(
+                                              0xFF655032,
+                                            ),
                                           ),
                                         ),
                                       ),
@@ -551,13 +581,19 @@ class _EatingStatusScreenState extends State<EatingStatusScreen> {
 
                                 // 오염도 퍼센트
                                 Padding(
-                                  padding: const EdgeInsets.only(right: 10),
+                                  padding:
+                                  const EdgeInsets.only(
+                                    right: 10,
+                                  ),
                                   child: Text(
                                     '${currentPollution.round()}%',
                                     style: const TextStyle(
-                                      fontWeight: FontWeight.w900,
+                                      fontWeight:
+                                      FontWeight.w900,
                                       fontSize: 14,
-                                      color: Color(0xFF655032),
+                                      color: Color(
+                                        0xFF655032,
+                                      ),
                                     ),
                                   ),
                                 ),
