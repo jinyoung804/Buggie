@@ -4,6 +4,7 @@ import 'package:buggie/widgets/character_animation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../widgets/buggie_menu.dart';
 import '../models/fruit.dart';
 import '../fruits/fruit_config_map.dart';
 
@@ -33,10 +34,13 @@ class FruitStatusScreen extends StatelessWidget {
         systemNavigationBarIconBrightness: Brightness.dark,
         systemNavigationBarContrastEnforced: false,
       ),
+
       child: Scaffold(
         backgroundColor: const Color(0xFF29AEEF),
+
         body: SafeArea(
           bottom: false,
+
           child: LayoutBuilder(
             builder: (context, constraints) {
               final double scale = math.min(
@@ -49,20 +53,23 @@ class FruitStatusScreen extends StatelessWidget {
 
               return Column(
                 children: [
+
                   // 실제 피그마 화면
                   Align(
                     alignment: Alignment.topCenter,
+
                     child: SizedBox(
                       width: sceneWidth,
                       height: sceneHeight,
-                      child: Transform.scale(
-                        scale: scale,
-                        alignment: Alignment.topLeft,
+
+                      child: FittedBox(
+                        fit: BoxFit.contain,
+                        alignment: Alignment.topCenter,
+
                         child: SizedBox(
                           width: designWidth,
                           height: designHeight,
 
-                          // 선택한 과일 전달
                           child: _HealthyScene(
                             fruit: fruit,
                           ),
@@ -100,6 +107,7 @@ class _HealthyScene extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+
     // 선택한 과일의 설정 가져오기
     final config = fruitConfigMap[fruit.id];
 
@@ -137,7 +145,9 @@ class _HealthyScene extends StatelessWidget {
 
     return Stack(
       clipBehavior: Clip.hardEdge,
+
       children: [
+
         // 전체 하늘 배경
         const Positioned.fill(
           child: ColoredBox(
@@ -151,6 +161,7 @@ class _HealthyScene extends StatelessWidget {
           right: 0,
           top: 498,
           bottom: 74,
+
           child: ColoredBox(
             color: Color(0xFF08C94C),
           ),
@@ -196,15 +207,13 @@ class _HealthyScene extends StatelessWidget {
           motion: MotionType.sun,
         ),
 
-        // ========================================
         // 선택한 과일에 따라 자동으로 이미지 변경
-        // ========================================
-
         Positioned(
           left: config?.left ?? 39,
           top: config?.top ?? 189,
           width: config?.width ?? 331,
           height: config?.height ?? 372,
+
           child: Image.asset(
             config?.healthyImage ?? fruit.imagePath,
             fit: BoxFit.contain,
@@ -283,6 +292,7 @@ class _HealthyScene extends StatelessWidget {
           right: 0,
           top: 776,
           bottom: 0,
+
           child: ColoredBox(
             color: Color(0xFFF6DBC5),
           ),
@@ -294,6 +304,7 @@ class _HealthyScene extends StatelessWidget {
           right: 0,
           top: 776,
           bottom: 0,
+
           child: Image.asset(
             '$statusPath/healthy_underbar.png',
             fit: BoxFit.fill,
@@ -307,6 +318,7 @@ class _HealthyScene extends StatelessWidget {
           left: 0,
           right: 0,
           height: 56,
+
           child: ColoredBox(
             color: Color(0xFF29AEEF),
           ),
@@ -321,19 +333,6 @@ class _HealthyScene extends StatelessWidget {
           32,
         ),
 
-        // 햄버거 메뉴
-        const Positioned(
-          top: 14,
-          right: 14,
-          width: 30,
-          height: 30,
-          child: Icon(
-            Icons.menu,
-            color: Colors.white,
-            size: 29,
-          ),
-        ),
-
         // 오염도 바
         image(
           'healthy_bar',
@@ -341,6 +340,28 @@ class _HealthyScene extends StatelessWidget {
           65,
           321,
           46,
+        ),
+
+        // 뒤로가기 버튼
+        const Positioned(
+          top: 4,
+          left: 5,
+          width: 48,
+          height: 48,
+
+          child: BuggieBackButton(),
+        ),
+
+        // 햄버거 메뉴
+        const Positioned(
+          top: 4,
+          right: 5,
+          width: 48,
+          height: 48,
+
+          child: BuggieMenu(
+            color: Colors.white,
+          ),
         ),
       ],
     );

@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:buggie/widgets/character_animation.dart';
-
+import '../widgets/buggie_menu.dart';
 import '../models/fruit.dart';
 import '../fruits/eating_fruit.dart';
 
@@ -292,15 +292,19 @@ class EatingStatusScreen extends StatelessWidget {
                                 ),
                               ),
 
-                              // 메뉴 버튼
-                              Positioned(
-                                right: 17,
-                                top: 0,
-                                bottom: 0,
-                                child: Icon(
-                                  Icons.menu,
-                                  color: Colors.white,
-                                  size: w * 0.08,
+                              const Align(
+                                alignment: Alignment.centerLeft,
+                                child: Padding(
+                                  padding: EdgeInsets.only(left: 5),
+                                  child: BuggieBackButton(),
+                                ),
+                              ),
+
+                              const Align(
+                                alignment: Alignment.centerRight,
+                                child: Padding(
+                                  padding: EdgeInsets.only(right: 5),
+                                  child: BuggieMenu(color: Colors.white),
                                 ),
                               ),
                             ],

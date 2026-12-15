@@ -15,85 +15,94 @@ class OnboardingScreen extends StatefulWidget {
 
 class _OnboardingScreenState extends State<OnboardingScreen>
     with SingleTickerProviderStateMixin {
-  static const String path = 'assets/images/onboarding';
 
-  final PageController _pageController = PageController();
+  static const String imagePath = 'assets/images/onboarding';
+
+  static const Color backgroundColor = Color(0xFFFAF7F1);
+  static const Color mainColor = Color(0xFFFF6668);
+
+  final PageController _pageController = PageController(
+    keepPage: false,
+  );
 
   late final AnimationController _animationController;
-  late final Animation<double> _floatingAnimation;
 
-  int _currentPage = 0;
+  int currentPage = 0;
 
-  // 온보딩 페이지별 이미지 및 위치 설정
-  final List<_GuidePage> _pages = const [
-    // 1페이지 : 부기 소개
-    _GuidePage(
-      guideImage: 'guide_1.png',
-      top: 0,
-      left: 0,
-      width: 1.0,
-      description: '만나서 반가워요! 저는 애벌레 부기예요!',
-    ),
+  // 페이지별 이미지 및 위치 설정
+  static const List<Map<String, dynamic>> pages = [
+    // 1페이지
+    {
+      'guide': 'guide_1.png',
+      'background': null,
+      'top': 0.0,
+      'left': 0.0,
+      'width': 1.0,
+    },
 
-    // 2페이지 : 배고픈 부기
-    _GuidePage(
-      guideImage: 'guide_2.png',
-      top: 0,
-      left: 0,
-      width: 1.0,
-      description: '스마트폰을 오래 사용할수록 배가 고파져요!',
-    ),
+    // 2페이지
+    {
+      'guide': 'guide_2.png',
+      'background': null,
+      'top': 0.0,
+      'left': 0.0,
+      'width': 1.0,
+    },
 
-    // 3페이지 : 과일 선택
-    _GuidePage(
-      backgroundImage: 'background_3.png',
-      guideImage: 'guide_3.png',
-      top: 0.17,
-      left: 0.09,
-      width: 0.82,
-      description: '지키고 싶은 과일을 선택해 주세요.',
-    ),
+    // 3페이지 - 과일 선택 안내
+    {
+      'guide': 'guide_3.png',
+      'background': 'background_3.png',
+      'top': 0.17,
+      'left': 0.09,
+      'width': 0.82,
+    },
 
-    // 4페이지 : 타이머 및 미션 설정
-    _GuidePage(
-      backgroundImage: 'background_4.png',
-      guideImage: 'guide_4.png',
-      top: 0.24,
-      left: 0.22,
-      width: 0.72,
-      description: '미션을 입력하고 타이머를 시작해 주세요.',
-    ),
+    // 4페이지 - 타이머 안내
+    {
+      'guide': 'guide_4.png',
+      'background': 'background_4.png',
+      'top': 0.24,
+      'left': 0.22,
+      'width': 0.72,
+    },
 
-    // 5페이지 : 과일 오염도
-    _GuidePage(
-      backgroundImage: 'background_5.png',
-      guideImage: 'guide_5.png',
-      top: 0.15,
-      left: 0.10,
-      width: 0.87,
-      description: '약속한 시간이 지나면 과일을 갉아 먹어요!',
-    ),
+    // 5페이지 - 과일 오염도 안내
+    {
+      'guide': 'guide_5.png',
+      'background': 'background_5.png',
+      'top': 0.15,
+      'left': 0.10,
+      'width': 0.85,
+    },
+// 6페이지 - 애벌레 오버레이 안내
+    {
+      'guide': 'guide_6.png',
+      'background': 'background_6.png',
+      'top': 0.06,
+      'left': 0.18,
+      'width': 0.76,
+    },
+
+    // 7페이지 - 가이드 종료
+    {
+      'guide': 'guide_7.png',
+      'background': null,
+      'top': 0.0,
+      'left': 0.0,
+      'width': 1.0,
+    },
   ];
 
   @override
   void initState() {
     super.initState();
 
-    // 부기가 살짝 움직이는 애니메이션
+    // 애벌레 둥둥 떠다니는 애니메이션
     _animationController = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 1600),
+      duration: const Duration(milliseconds: 1400),
     )..repeat(reverse: true);
-
-    _floatingAnimation = Tween<double>(
-      begin: 0,
-      end: 5,
-    ).animate(
-      CurvedAnimation(
-        parent: _animationController,
-        curve: Curves.easeInOut,
-      ),
-    );
   }
 
   @override
@@ -106,233 +115,321 @@ class _OnboardingScreenState extends State<OnboardingScreen>
 
   // 다음 페이지 이동
   void _nextPage() {
-    if (_currentPage < _pages.length - 1) {
-      _pageController.nextPage(
-        duration: const Duration(milliseconds: 350),
-        curve: Curves.easeInOut,
-      );
+    if (currentPage >= pages.length - 1) return;
+
+    if (_pageController.position.isScrollingNotifier.value) {
+      return;
     }
+
+    _pageController.nextPage(
+      duration: const Duration(milliseconds: 350),
+      curve: Curves.easeInOut,
+    );
+  }
+
+  // 가이드 건너뛰기 및 완료
+  void _finishOnboarding() {
+    widget.onComplete();
   }
 
   @override
   Widget build(BuildContext context) {
-    final isLastPage = _currentPage == _pages.length - 1;
+    final bool isLastPage = currentPage == pages.length - 1;
 
     return Scaffold(
-      backgroundColor: const Color(0xFFFAF7F1),
+      backgroundColor: backgroundColor,
 
       body: Stack(
         children: [
+
           // 온보딩 페이지
           Positioned.fill(
             child: PageView.builder(
               controller: _pageController,
-              itemCount: _pages.length,
+              itemCount: pages.length,
 
               onPageChanged: (index) {
                 setState(() {
-                  _currentPage = index;
+                  currentPage = index;
                 });
               },
 
               itemBuilder: (context, index) {
-                final page = _pages[index];
-
-                return GestureDetector(
-                  behavior: HitTestBehavior.opaque,
-
-                  // 화면을 터치해도 다음 페이지로 이동
-                  onTap: index == _pages.length - 1
-                      ? null
-                      : _nextPage,
-
-                  child: _buildPage(page),
-                );
+                return _buildPage(index);
               },
             ),
           ),
 
-          // 마지막 페이지 시작하기 버튼
-          if (isLastPage)
-            Positioned(
-              left: 0,
-              right: 0,
-              bottom: MediaQuery.paddingOf(context).bottom + 55,
-              child: Center(
-                child: _buildStartButton(),
-              ),
-            ),
-
-          // 하단 페이지 인디케이터
+          // 하단 버튼 및 페이지 표시
           Positioned(
             left: 0,
             right: 0,
-            bottom: MediaQuery.paddingOf(context).bottom + 24,
-            child: _buildPageIndicator(),
+            bottom: 16,
+
+            child: SafeArea(
+              top: false,
+
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+
+                  // 마지막 페이지에서만 시작하기 표시
+                  if (isLastPage)
+                    _buildStartButton()
+
+                  // 나머지 페이지에서는 건너뛰기 표시
+                  else
+                    _buildSkipButton(),
+
+                  const SizedBox(height: 12),
+
+                  // 페이지 인디케이터
+                  _buildPageIndicator(),
+                ],
+              ),
+            ),
           ),
         ],
       ),
     );
   }
 
-  // 개별 페이지 화면 구성
-  Widget _buildPage(_GuidePage page) {
+  // 각 페이지 화면 구성
+  Widget _buildPage(int index) {
+    final page = pages[index];
+
+    final String guideImage = page['guide'];
+    final String? backgroundImage = page['background'];
+
+    final double top = page['top'];
+    final double left = page['left'];
+    final double width = page['width'];
+
+    final double statusBarHeight =
+        MediaQuery.of(context).padding.top;
+
     return LayoutBuilder(
       builder: (context, constraints) {
-        final w = constraints.maxWidth;
-        final h = constraints.maxHeight;
+        final double screenWidth = constraints.maxWidth;
+        final double screenHeight = constraints.maxHeight;
 
-        return Stack(
-          clipBehavior: Clip.hardEdge,
-          children: [
-            // 기본 베이지색 배경
-            const Positioned.fill(
-              child: ColoredBox(
-                color: Color(0xFFFAF7F1),
-              ),
-            ),
+        return GestureDetector(
+          behavior: HitTestBehavior.opaque,
 
-            // 3~5페이지 배경 이미지
-            // 피그마에서 이미 불투명도 50% 적용
-            if (page.backgroundImage != null)
-              Positioned.fill(
-                child: Image.asset(
-                  '$path/${page.backgroundImage}',
-                  fit: BoxFit.cover,
-                  alignment: Alignment.topCenter,
-                  filterQuality: FilterQuality.high,
-                  excludeFromSemantics: true,
+          // 화면 터치 시 다음 페이지 이동
+          onTap: index == pages.length - 1
+              ? null
+              : _nextPage,
+
+          child: Stack(
+            clipBehavior: Clip.hardEdge,
+            children: [
+
+              // 기본 배경
+              const Positioned.fill(
+                child: ColoredBox(
+                  color: backgroundColor,
                 ),
               ),
 
-            // 말풍선 및 애벌레 이미지
-            Positioned(
-              top: page.top == 0
-                  ? MediaQuery.paddingOf(context).top
-                  : h * page.top,
-              left: w * page.left,
-              width: w * page.width,
+              // 3~5페이지 배경 이미지
+              if (backgroundImage != null && index != 5)
+                Positioned.fill(
+                  child: Image.asset(
+                    '$imagePath/$backgroundImage',
+                    fit: BoxFit.cover,
+                    alignment: Alignment.topCenter,
+                    filterQuality: FilterQuality.high,
+                  ),
+                ),
 
-              child: AnimatedBuilder(
-                animation: _floatingAnimation,
-
-                builder: (context, child) {
-                  return Transform.translate(
-                    offset: Offset(
-                      0,
-                      _floatingAnimation.value,
+// 6페이지 유튜브 배경 이미지
+              if (index == 5)
+                Positioned.fill(
+                  child: ColoredBox(
+                    color: Colors.white,
+                    child: SafeArea(
+                      bottom: false,
+                      child: ClipRect(
+                        child: FittedBox(
+                          fit: BoxFit.fitWidth,
+                          alignment: Alignment.topCenter,
+                          clipBehavior: Clip.hardEdge,
+                          child: SizedBox(
+                            width: 375,
+                            height: 770,
+                            child: Stack(
+                              clipBehavior: Clip.hardEdge,
+                              children: [
+                                Positioned(
+                                  left: -8,
+                                  top: -64,
+                                  width: 390,
+                                  height: 844,
+                                  child: Image.asset(
+                                    '$imagePath/background_6.png',
+                                    fit: BoxFit.fill,
+                                    filterQuality: FilterQuality.high,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
                     ),
-                    child: child,
-                  );
-                },
+                  ),
+                ),
 
-                child: Image.asset(
-                  '$path/${page.guideImage}',
-                  fit: BoxFit.contain,
-                  filterQuality: FilterQuality.high,
-                  semanticLabel: page.description,
+              // 말풍선 및 애벌레
+              Positioned(
+                top: statusBarHeight +
+                    (screenHeight - statusBarHeight) * top,
+
+                left: screenWidth * left,
+                width: screenWidth * width,
+
+                child: AnimatedBuilder(
+                  animation: _animationController,
+
+                  builder: (context, child) {
+                    final double offset =
+                        Curves.easeInOut.transform(
+                          _animationController.value,
+                        ) *
+                            5;
+
+                    return Transform.translate(
+                      offset: Offset(0, offset),
+                      child: child,
+                    );
+                  },
+
+                  child: Image.asset(
+                    '$imagePath/$guideImage',
+                    fit: BoxFit.fitWidth,
+                    filterQuality: FilterQuality.high,
+                  ),
                 ),
               ),
-            ),
-          ],
+            ],
+          ),
         );
       },
     );
   }
 
-  // 하단 페이지 표시 동그라미
-  Widget _buildPageIndicator() {
-    return Row(
-      mainAxisAlignment: MainAxisAlignment.center,
+  // 건너뛰기 버튼
+  Widget _buildSkipButton() {
+    return TextButton(
+      onPressed: _finishOnboarding,
 
-      children: List.generate(
-        _pages.length,
-            (index) {
-          final isSelected = _currentPage == index;
+      style: TextButton.styleFrom(
+        backgroundColor: backgroundColor,
+        foregroundColor: const Color(0xFF665B54),
 
-          return AnimatedContainer(
-            duration: const Duration(milliseconds: 250),
+        minimumSize: const Size(110, 48),
 
-            margin: const EdgeInsets.symmetric(
-              horizontal: 3,
-            ),
+        padding: const EdgeInsets.symmetric(
+          horizontal: 20,
+          vertical: 10,
+        ),
 
-            width: 9,
-            height: 9,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(30),
+        ),
+      ),
 
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-
-              color: isSelected
-                  ? const Color(0xFF686868)
-                  : Colors.transparent,
-
-              border: Border.all(
-                color: const Color(0xFF686868),
-                width: 1.2,
-              ),
-            ),
-          );
-        },
+      child: const Text(
+        '건너뛰기',
+        style: TextStyle(
+          fontSize: 16,
+          fontWeight: FontWeight.w600,
+        ),
       ),
     );
   }
 
   // 마지막 페이지 시작하기 버튼
   Widget _buildStartButton() {
-    return Container(
-      width: 170,
-      height: 54,
+    return SizedBox(
+      width: 176,
+      height: 56,
 
-      padding: const EdgeInsets.only(bottom: 5),
+      child: ElevatedButton(
+        onPressed: _finishOnboarding,
 
-      decoration: BoxDecoration(
-        color: const Color(0xFFE65050),
-        borderRadius: BorderRadius.circular(18),
-      ),
+        style: ElevatedButton.styleFrom(
+          backgroundColor: mainColor,
+          foregroundColor: Colors.white,
 
-      child: Material(
-        color: const Color(0xFFFF6868),
-        borderRadius: BorderRadius.circular(18),
+          elevation: 0,
+          shadowColor: Colors.transparent,
 
-        child: InkWell(
-          borderRadius: BorderRadius.circular(18),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(18),
+          ),
+        ),
 
-          onTap: widget.onComplete,
-
-          child: const Center(
-            child: Text(
-              '시작하기',
-              style: TextStyle(
-                color: Colors.white,
-                fontSize: 20,
-                fontWeight: FontWeight.w800,
-              ),
-            ),
+        child: const Text(
+          '시작하기',
+          style: TextStyle(
+            color: Colors.white,
+            fontSize: 20,
+            fontWeight: FontWeight.bold,
           ),
         ),
       ),
     );
   }
-}
 
-// 온보딩 페이지별 설정
-class _GuidePage {
-  final String guideImage;
-  final String? backgroundImage;
+  // 하단 페이지 표시 점
+  Widget _buildPageIndicator() {
+    return Container(
+      padding: const EdgeInsets.symmetric(
+        horizontal: 10,
+        vertical: 7,
+      ),
 
-  final double top;
-  final double left;
-  final double width;
+      decoration: BoxDecoration(
+        color: backgroundColor,
+        borderRadius: BorderRadius.circular(30),
+      ),
 
-  final String description;
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
 
-  const _GuidePage({
-    required this.guideImage,
-    this.backgroundImage,
-    required this.top,
-    required this.left,
-    required this.width,
-    required this.description,
-  });
+        children: List.generate(
+          pages.length,
+              (index) {
+            final bool isSelected = currentPage == index;
+
+            return AnimatedContainer(
+              duration: const Duration(milliseconds: 200),
+
+              margin: const EdgeInsets.symmetric(
+                horizontal: 3,
+              ),
+
+              width: 10,
+              height: 10,
+
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+
+                color: isSelected
+                    ? const Color(0xFF61564F)
+                    : Colors.transparent,
+
+                border: Border.all(
+                  color: const Color(0xFF61564F),
+                  width: 1.2,
+                ),
+              ),
+            );
+          },
+        ),
+      ),
+    );
+  }
 }
