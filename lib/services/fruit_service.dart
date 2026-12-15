@@ -1,4 +1,3 @@
-
 import 'dart:async';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
@@ -100,6 +99,8 @@ class FirebaseService {
   Future<bool> saveTimerStart({
     String? fruitId,
     int? limitMinutes,
+    String? missionName,
+    int? limitSeconds,
   }) async {
     try {
       final docRef = _currentFruitDoc();
@@ -123,7 +124,13 @@ class FirebaseService {
 
       if (limitMinutes != null) {
         data['limitMinutes'] = limitMinutes;
-        data['limitSeconds'] = limitMinutes * 60;
+        data['limitSeconds'] = limitSeconds ?? limitMinutes * 60;
+      } else if (limitSeconds != null) {
+        data['limitSeconds'] = limitSeconds;
+      }
+
+      if (missionName != null) {
+        data['missionName'] = missionName.trim();
       }
 
       await docRef.set(data, SetOptions(merge: true));
@@ -143,8 +150,7 @@ class FirebaseService {
 
       final currentData = (await docRef.get()).data();
 
-      if (currentData == null ||
-          currentData['isTimerRunning'] != true) {
+      if (currentData == null || currentData['isTimerRunning'] != true) {
         return false;
       }
 
@@ -175,22 +181,17 @@ class FirebaseService {
       final pausedAt = currentData['pausedAt'];
 
       if (pausedAt is Timestamp) {
-        final diff = DateTime.now()
-            .difference(pausedAt.toDate())
-            .inSeconds;
+        final diff = DateTime.now().difference(pausedAt.toDate()).inSeconds;
 
         additionalPausedSeconds = diff > 0 ? diff : 0;
       }
 
       final prevTotal =
-          (currentData['totalPausedSeconds'] as num?)
-              ?.toInt() ??
-              0;
+          (currentData['totalPausedSeconds'] as num?)?.toInt() ?? 0;
 
       await docRef.set({
         'pausedAt': null,
-        'totalPausedSeconds':
-        prevTotal + additionalPausedSeconds,
+        'totalPausedSeconds': prevTotal + additionalPausedSeconds,
         'isTimerRunning': true,
         'updatedAt': FieldValue.serverTimestamp(),
       }, SetOptions(merge: true));
@@ -213,18 +214,15 @@ class FirebaseService {
       final docRef = _currentFruitDoc();
       if (docRef == null) return false;
 
-      final clampedProgress =
-      damageProgress.clamp(0.0, 1.0).toDouble();
+      final clampedProgress = damageProgress.clamp(0.0, 1.0).toDouble();
 
       await docRef.set({
         'fruitState': fruitState,
         'damageProgress': clampedProgress,
 
-        if (usedMilliseconds != null)
-          'usedMilliseconds': usedMilliseconds,
+        if (usedMilliseconds != null) 'usedMilliseconds': usedMilliseconds,
 
-        if (limitSeconds != null)
-          'limitSeconds': limitSeconds,
+        if (limitSeconds != null) 'limitSeconds': limitSeconds,
 
         'updatedAt': FieldValue.serverTimestamp(),
       }, SetOptions(merge: true));
@@ -242,35 +240,25 @@ class FirebaseService {
       final docRef = _currentFruitDoc();
 
       if (docRef == null) {
-        return {
-          'fruitState': 'healthy',
-          'damageProgress': 0.0,
-        };
+        return {'fruitState': 'healthy', 'damageProgress': 0.0};
       }
 
       final snapshot = await docRef.get();
 
       if (!snapshot.exists) {
-        return {
-          'fruitState': 'healthy',
-          'damageProgress': 0.0,
-        };
+        return {'fruitState': 'healthy', 'damageProgress': 0.0};
       }
 
       final data = snapshot.data();
 
       return {
         'fruitState': data?['fruitState'] ?? 'healthy',
-        'damageProgress':
-        (data?['damageProgress'] ?? 0.0).toDouble(),
+        'damageProgress': (data?['damageProgress'] ?? 0.0).toDouble(),
       };
     } catch (e) {
       debugPrint('[FirebaseService] getFruitState 오류: $e');
 
-      return {
-        'fruitState': 'healthy',
-        'damageProgress': 0.0,
-      };
+      return {'fruitState': 'healthy', 'damageProgress': 0.0};
     }
   }
 
@@ -326,21 +314,15 @@ class FirebaseService {
       return Stream.value(null);
     }
 
-    return docRef.snapshots().map(
-          (snapshot) => snapshot.data(),
-    );
+    return docRef.snapshots().map((snapshot) => snapshot.data());
   }
 
   // 사용자별 미션 기록 컬렉션
-  CollectionReference<Map<String, dynamic>>?
-  _missionsCollection() {
+  CollectionReference<Map<String, dynamic>>? _missionsCollection() {
     final uid = getCurrentUserUid();
     if (uid == null) return null;
 
-    return _firestore
-        .collection('users')
-        .doc(uid)
-        .collection('missions');
+    return _firestore.collection('users').doc(uid).collection('missions');
   }
 
   // 9. 미션 기록 저장
@@ -348,29 +330,68 @@ class FirebaseService {
     required String missionName,
     required String fruitId,
     required int limitMinutes,
+    int? limitSeconds,
     required int actualSeconds,
     required bool isSuccess,
     required double damageProgress,
     required DateTime startTime,
     required DateTime endTime,
+    bool finishTimer = false,
+    int? usedMilliseconds,
   }) async {
     try {
       final colRef = _missionsCollection();
+
       if (colRef == null) return false;
 
-      await colRef.add({
+      final seconds = limitSeconds ?? limitMinutes * 60;
+
+      final progress = damageProgress.clamp(0.0, 1.0).toDouble();
+
+      // 같은 미션의 저장 재시도 시 중복 방지
+      final missionId = '${fruitId}_${startTime.microsecondsSinceEpoch}';
+
+      final missionRef = colRef.doc(missionId);
+
+      final batch = _firestore.batch();
+
+      batch.set(missionRef, {
         'missionName': missionName,
         'fruitId': fruitId,
         'limitMinutes': limitMinutes,
-        'limitSeconds': limitMinutes * 60,
+        'limitSeconds': seconds,
         'actualSeconds': actualSeconds,
         'isSuccess': isSuccess,
-        'damageProgress':
-        damageProgress.clamp(0.0, 1.0).toDouble(),
+        'damageProgress': progress,
         'startTime': Timestamp.fromDate(startTime),
         'endTime': Timestamp.fromDate(endTime),
         'createdAt': FieldValue.serverTimestamp(),
       });
+
+      if (finishTimer) {
+        final currentRef = _currentFruitDoc();
+
+        if (currentRef == null) return false;
+
+        final status = calculateFruitStatus(
+          totalElapsedSeconds: actualSeconds,
+          limitSeconds: seconds,
+        );
+
+        batch.set(currentRef, {
+          'isTimerRunning': false,
+          'pausedAt': null,
+          'missionName': missionName,
+          'fruitId': fruitId,
+          'limitSeconds': seconds,
+          'usedMilliseconds': usedMilliseconds ?? actualSeconds * 1000,
+          'fruitState': status['stateName'],
+          'damageProgress': status['damageProgress'],
+          'updatedAt': FieldValue.serverTimestamp(),
+        }, SetOptions(merge: true));
+      }
+
+      await batch.commit();
 
       return true;
     } catch (e) {
@@ -379,7 +400,6 @@ class FirebaseService {
     }
   }
 
-  // 10. 미션 기록 조회
   Future getMissionHistory() async {
     try {
       final colRef = _missionsCollection();
@@ -390,10 +410,7 @@ class FirebaseService {
           .get();
 
       return querySnapshot.docs.map((doc) {
-        return <String, dynamic>{
-          'missionId': doc.id,
-          ...doc.data(),
-        };
+        return <String, dynamic>{'missionId': doc.id, ...doc.data()};
       }).toList();
     } catch (e) {
       debugPrint('[FirebaseService] getMissionHistory 오류: $e');
@@ -407,8 +424,7 @@ class FirebaseService {
     required int limitSeconds,
   }) {
     // 아직 제한 시간에 도달하지 않은 경우
-    if (limitSeconds <= 0 ||
-        totalElapsedSeconds < limitSeconds) {
+    if (limitSeconds <= 0 || totalElapsedSeconds < limitSeconds) {
       return {
         'fruitState': 1,
         'stateName': 'healthy',
@@ -418,8 +434,7 @@ class FirebaseService {
       };
     }
 
-    final overtimeSeconds =
-        totalElapsedSeconds - limitSeconds;
+    final overtimeSeconds = totalElapsedSeconds - limitSeconds;
 
     // 3단계: 오염도 100%, 벌레 제거
     if (overtimeSeconds >= damageLimitSeconds) {
@@ -433,22 +448,19 @@ class FirebaseService {
     }
 
     // 오염도 계산
-    final int pollution =
-    ((overtimeSeconds / damageLimitSeconds) * 100)
+    final int pollution = ((overtimeSeconds / damageLimitSeconds) * 100)
         .round()
         .clamp(0, 99)
         .toInt();
 
     // 제한 시간 도달 즉시 1마리
     // 이후 일정 시간마다 1마리씩 추가
-    final int bugCount =
-    (1 + overtimeSeconds ~/ bugIntervalSeconds)
+    final int bugCount = (1 + overtimeSeconds ~/ bugIntervalSeconds)
         .clamp(1, 6)
         .toInt();
 
     // 2단계 진입 여부
-    final bool isEating =
-        overtimeSeconds >= eatingStartSeconds;
+    final bool isEating = overtimeSeconds >= eatingStartSeconds;
 
     return {
       'fruitState': isEating ? 2 : 1,

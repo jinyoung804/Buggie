@@ -9,13 +9,11 @@ class SelectFruitScreen extends StatefulWidget {
   const SelectFruitScreen({super.key});
 
   @override
-  State<SelectFruitScreen> createState() =>
-      _SelectFruitScreenState();
+  State<SelectFruitScreen> createState() => _SelectFruitScreenState();
 }
 
 class _SelectFruitScreenState extends State<SelectFruitScreen> {
-
-  // 기본값: 블루베리 선택
+  // 기본값: 첫 번째 과일 선택
   int selectedIndex = 0;
 
   // NEXT 버튼 중복 클릭 방지
@@ -33,8 +31,7 @@ class _SelectFruitScreenState extends State<SelectFruitScreen> {
       final selectedFruit = fruitCatalog[selectedIndex];
       final firebaseService = FirebaseService();
 
-      final bool isSaved =
-      await firebaseService.saveSelectedFruit(
+      final bool isSaved = await firebaseService.saveSelectedFruit(
         fruitId: selectedFruit.id,
         limitMinutes: selectedFruit.limitMinutes,
       );
@@ -43,11 +40,7 @@ class _SelectFruitScreenState extends State<SelectFruitScreen> {
 
       if (!isSaved) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text(
-              '과일 선택 저장에 실패했습니다. 네트워크를 확인해 주세요.',
-            ),
-          ),
+          const SnackBar(content: Text('과일 선택 저장에 실패했습니다. 네트워크를 확인해 주세요.')),
         );
         return;
       }
@@ -58,21 +51,15 @@ class _SelectFruitScreenState extends State<SelectFruitScreen> {
       Navigator.push(
         context,
         MaterialPageRoute(
-          builder: (context) => TimerScreen(
-            fruit: selectedFruit,
-          ),
+          builder: (context) => TimerScreen(fruit: selectedFruit),
         ),
       );
-
     } catch (e) {
       if (!mounted) return;
 
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('과일 저장 중 오류가 발생했습니다.'),
-        ),
-      );
-
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('과일 저장 중 오류가 발생했습니다.')));
     } finally {
       if (mounted) {
         setState(() {
@@ -84,7 +71,6 @@ class _SelectFruitScreenState extends State<SelectFruitScreen> {
 
   @override
   Widget build(BuildContext context) {
-
     // 안드로이드 자체 뒤로가기 처리
     return FruitSelectionRoot(
       child: Scaffold(
@@ -119,9 +105,7 @@ class _SelectFruitScreenState extends State<SelectFruitScreen> {
 
           // 햄버거 메뉴
           actions: const [
-            BuggieMenu(
-              color: Color(0xFF2EACFF),
-            ),
+            BuggieMenu(color: Color(0xFF2EACFF)),
             SizedBox(width: 8),
           ],
         ),
@@ -134,7 +118,6 @@ class _SelectFruitScreenState extends State<SelectFruitScreen> {
 
             child: Column(
               children: [
-
                 // 과일 선택 목록
                 GridView.builder(
                   shrinkWrap: true,
@@ -142,8 +125,7 @@ class _SelectFruitScreenState extends State<SelectFruitScreen> {
 
                   itemCount: fruitCatalog.length,
 
-                  gridDelegate:
-                  const SliverGridDelegateWithFixedCrossAxisCount(
+                  gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
                     crossAxisCount: 2,
                     crossAxisSpacing: 16,
                     mainAxisSpacing: 23,
@@ -151,8 +133,7 @@ class _SelectFruitScreenState extends State<SelectFruitScreen> {
                   ),
 
                   itemBuilder: (context, index) {
-                    final bool isSelected =
-                        selectedIndex == index;
+                    final bool isSelected = selectedIndex == index;
 
                     final fruit = fruitCatalog[index];
 
@@ -160,24 +141,22 @@ class _SelectFruitScreenState extends State<SelectFruitScreen> {
                       onTap: _isSaving
                           ? null
                           : () {
-                        setState(() {
-                          selectedIndex = index;
-                        });
-                      },
+                              setState(() {
+                                selectedIndex = index;
+                              });
+                            },
 
                       child: Stack(
                         clipBehavior: Clip.none,
 
                         children: [
-
                           // 과일 카드
                           Positioned.fill(
                             child: Container(
                               decoration: BoxDecoration(
                                 color: Colors.white,
 
-                                borderRadius:
-                                BorderRadius.circular(16),
+                                borderRadius: BorderRadius.circular(16),
 
                                 boxShadow: const [
                                   BoxShadow(
@@ -190,11 +169,13 @@ class _SelectFruitScreenState extends State<SelectFruitScreen> {
                               padding: const EdgeInsets.all(12),
 
                               child: Center(
-                                child: Image.asset(
-                                  fruit.imagePath,
-                                  fit: BoxFit.contain,
-                                  filterQuality:
-                                  FilterQuality.high,
+                                child: Transform.scale(
+                                  scale: fruit.id == 'apple' ? 0.80 : 1.0,
+                                  child: Image.asset(
+                                    fruit.imagePath,
+                                    fit: BoxFit.contain,
+                                    filterQuality: FilterQuality.high,
+                                  ),
                                 ),
                               ),
                             ),
@@ -211,13 +192,10 @@ class _SelectFruitScreenState extends State<SelectFruitScreen> {
                               child: IgnorePointer(
                                 child: Container(
                                   decoration: BoxDecoration(
-                                    borderRadius:
-                                    BorderRadius.circular(19),
+                                    borderRadius: BorderRadius.circular(19),
 
                                     border: Border.all(
-                                      color: const Color(
-                                        0xFF29B6F6,
-                                      ),
+                                      color: const Color(0xFF29B6F6),
                                       width: 5.5,
                                     ),
                                   ),
@@ -252,45 +230,39 @@ class _SelectFruitScreenState extends State<SelectFruitScreen> {
                     ),
 
                     child: ElevatedButton(
-                      onPressed: _isSaving
-                          ? null
-                          : _goToTimer,
+                      onPressed: _isSaving ? null : _goToTimer,
 
                       style: ElevatedButton.styleFrom(
                         backgroundColor: Colors.transparent,
-                        disabledBackgroundColor:
-                        Colors.transparent,
+                        disabledBackgroundColor: Colors.transparent,
                         shadowColor: Colors.transparent,
                         elevation: 0,
 
                         shape: RoundedRectangleBorder(
-                          borderRadius:
-                          BorderRadius.circular(16),
+                          borderRadius: BorderRadius.circular(16),
                         ),
                       ),
 
                       child: _isSaving
-
-                      // Firebase 저장 중 로딩 표시
+                          // Firebase 저장 중 로딩 표시
                           ? const SizedBox(
-                        width: 26,
-                        height: 26,
+                              width: 26,
+                              height: 26,
 
-                        child: CircularProgressIndicator(
-                          color: Colors.white,
-                          strokeWidth: 3,
-                        ),
-                      )
-
+                              child: CircularProgressIndicator(
+                                color: Colors.white,
+                                strokeWidth: 3,
+                              ),
+                            )
                           : const Text(
-                        'NEXT',
-                        style: TextStyle(
-                          color: Colors.white,
-                          fontSize: 22,
-                          fontWeight: FontWeight.w900,
-                          letterSpacing: 1,
-                        ),
-                      ),
+                              'NEXT',
+                              style: TextStyle(
+                                color: Colors.white,
+                                fontSize: 22,
+                                fontWeight: FontWeight.w900,
+                                letterSpacing: 1,
+                              ),
+                            ),
                     ),
                   ),
                 ),

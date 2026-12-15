@@ -10,18 +10,13 @@ import '../fruits/fruit_config_map.dart';
 class DamagedStatusScreen extends StatefulWidget {
   final Fruit fruit;
 
-  const DamagedStatusScreen({
-    super.key,
-    required this.fruit,
-  });
+  const DamagedStatusScreen({super.key, required this.fruit});
 
   @override
-  State<DamagedStatusScreen> createState() =>
-      _DamagedStatusScreenState();
+  State<DamagedStatusScreen> createState() => _DamagedStatusScreenState();
 }
 
-class _DamagedStatusScreenState
-    extends State<DamagedStatusScreen>
+class _DamagedStatusScreenState extends State<DamagedStatusScreen>
     with SingleTickerProviderStateMixin {
   static const String path = 'assets/images/status';
 
@@ -45,8 +40,7 @@ class _DamagedStatusScreenState
 
   @override
   Widget build(BuildContext context) {
-    final config =
-    damagedFruitConfigMap[widget.fruit.id];
+    final config = damagedFruitConfigMap[widget.fruit.id];
 
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: const SystemUiOverlayStyle(
@@ -54,10 +48,8 @@ class _DamagedStatusScreenState
         statusBarIconBrightness: Brightness.dark,
         statusBarBrightness: Brightness.light,
         systemNavigationBarColor: Color(0xFFBFB598),
-        systemNavigationBarDividerColor:
-        Color(0xFFBFB598),
-        systemNavigationBarIconBrightness:
-        Brightness.dark,
+        systemNavigationBarDividerColor: Color(0xFFBFB598),
+        systemNavigationBarIconBrightness: Brightness.dark,
         systemNavigationBarContrastEnforced: false,
       ),
       child: Scaffold(
@@ -71,12 +63,12 @@ class _DamagedStatusScreenState
 
               // 일반 이미지 배치
               Widget image(
-                  String name,
-                  double x,
-                  double y,
-                  double width,
-                  double height,
-                  ) {
+                String name,
+                double x,
+                double y,
+                double width,
+                double height,
+              ) {
                 return Positioned(
                   left: w * x / 402,
                   top: h * y / 850,
@@ -112,8 +104,7 @@ class _DamagedStatusScreenState
                       filterQuality: FilterQuality.high,
                     ),
                     builder: (context, child) {
-                      final t =
-                          controller.value * 2 * math.pi;
+                      final t = controller.value * 2 * math.pi;
 
                       double dx = 0;
                       double dy = 0;
@@ -122,54 +113,44 @@ class _DamagedStatusScreenState
                       double scaleY = 1;
 
                       switch (type) {
-                      // 과일 위 초록 애벌레
+                        // 과일 위 초록 애벌레
                         case 1:
                           dy = math.sin(t * 8) * 4;
                           angle = math.sin(t * 8) * 0.08;
-                          scaleY =
-                              1 + math.sin(t * 8) * 0.04;
+                          scaleY = 1 + math.sin(t * 8) * 0.04;
                           break;
 
-                      // 분홍 애벌레
+                        // 분홍 애벌레
                         case 2:
                           dx = math.sin(t * 2) * 14;
                           dy = math.sin(t * 8) * 2;
-                          scaleX =
-                              1 + math.sin(t * 8) * 0.06;
+                          scaleX = 1 + math.sin(t * 8) * 0.06;
                           break;
 
-                      // 작은 초록 애벌레
+                        // 작은 초록 애벌레
                         case 3:
                           dx = math.sin(t * 3) * 12;
                           dy = math.sin(t * 12) * 3;
-                          scaleX =
-                              1 + math.sin(t * 12) * 0.10;
-                          scaleY =
-                              1 - math.sin(t * 12) * 0.08;
-                          angle =
-                              math.sin(t * 6) * 0.06;
+                          scaleX = 1 + math.sin(t * 12) * 0.10;
+                          scaleY = 1 - math.sin(t * 12) * 0.08;
+                          angle = math.sin(t * 6) * 0.06;
                           break;
 
-                      // 우산 쓴 고양이
+                        // 우산 쓴 고양이
                         case 4:
-                          scaleY =
-                              1 + math.sin(t * 3) * 0.012;
+                          scaleY = 1 + math.sin(t * 3) * 0.012;
                           break;
                       }
 
                       return Transform.translate(
-                        offset: Offset(
-                          dx * w / 402,
-                          dy * h / 850,
-                        ),
+                        offset: Offset(dx * w / 402, dy * h / 850),
                         child: Transform.rotate(
                           angle: angle,
                           alignment: Alignment.bottomCenter,
                           child: Transform.scale(
                             scaleX: scaleX,
                             scaleY: scaleY,
-                            alignment:
-                            Alignment.bottomCenter,
+                            alignment: Alignment.bottomCenter,
                             child: child,
                           ),
                         ),
@@ -184,9 +165,7 @@ class _DamagedStatusScreenState
                 children: [
                   // 1. 회색 하늘
                   const Positioned.fill(
-                    child: ColoredBox(
-                      color: Color(0xFFD2D2D2),
-                    ),
+                    child: ColoredBox(color: Color(0xFFD2D2D2)),
                   ),
 
                   // 2. 초록색 땅
@@ -195,55 +174,26 @@ class _DamagedStatusScreenState
                     left: 0,
                     right: 0,
                     bottom: 0,
-                    child: const ColoredBox(
-                      color: Color(0xFF16A84E),
-                    ),
+                    child: const ColoredBox(color: Color(0xFF16A84E)),
                   ),
 
                   // 3. 구름
-                  image(
-                    'eating_left_big_cloud',
-                    -10,
-                    165,
-                    138,
-                    77,
-                  ),
+                  image('eating_left_big_cloud', -10, 165, 138, 77),
 
-                  image(
-                    'eating_left_small_cloud',
-                    80,
-                    130,
-                    80,
-                    43,
-                  ),
+                  image('eating_left_small_cloud', 80, 130, 80, 43),
 
-                  image(
-                    'eating_right_cloud',
-                    260,
-                    130,
-                    145,
-                    80,
-                  ),
+                  image('eating_right_cloud', 260, 130, 145, 80),
 
-                  image(
-                    'eating_right_small_cloud',
-                    255,
-                    250,
-                    115,
-                    65,
-                  ),
+                  image('eating_right_small_cloud', 255, 250, 115, 65),
 
                   // 4. 선택한 과일의 썩은 이미지
                   Positioned(
                     left: w * (config?.left ?? 110) / 402,
                     top: h * (config?.top ?? 410) / 850,
-                    width:
-                    w * (config?.width ?? 260) / 402,
-                    height:
-                    h * (config?.height ?? 190) / 850,
+                    width: w * (config?.width ?? 260) / 402,
+                    height: h * (config?.height ?? 190) / 850,
                     child: Image.asset(
-                      config?.imagePath ??
-                          widget.fruit.imagePath,
+                      config?.imagePath ?? widget.fruit.imagePath,
                       fit: BoxFit.contain,
                       filterQuality: FilterQuality.high,
                     ),
@@ -260,21 +210,9 @@ class _DamagedStatusScreenState
                   ),
 
                   // 6. 물웅덩이
-                  image(
-                    'damaged_water1',
-                    -5,
-                    690,
-                    255,
-                    50,
-                  ),
+                  image('damaged_water1', -5, 690, 255, 50),
 
-                  image(
-                    'damaged_water2',
-                    165,
-                    645,
-                    65,
-                    28,
-                  ),
+                  image('damaged_water2', 165, 645, 65, 28),
 
                   // 7. 분홍색 애벌레
                   movingImage(
@@ -324,9 +262,7 @@ class _DamagedStatusScreenState
                     right: 0,
                     bottom: 0,
                     height: h * 0.078,
-                    child: const ColoredBox(
-                      color: Color(0xFFBFB598),
-                    ),
+                    child: const ColoredBox(color: Color(0xFFBFB598)),
                   ),
 
                   // 12. 비 내리는 애니메이션
@@ -341,15 +277,11 @@ class _DamagedStatusScreenState
                         builder: (context, child) {
                           return Stack(
                             clipBehavior: Clip.hardEdge,
-                            children:
-                            List.generate(10, (index) {
-                              final x =
-                                  (index * 0.137 + 0.045) % 1;
+                            children: List.generate(10, (index) {
+                              final x = (index * 0.137 + 0.045) % 1;
 
                               final y =
-                                  (controller.value * 8 +
-                                      index * 0.27) %
-                                      1;
+                                  (controller.value * 8 + index * 0.27) % 1;
 
                               return Positioned(
                                 left: x * w,
@@ -358,13 +290,8 @@ class _DamagedStatusScreenState
                                   width: w * 0.018,
                                   height: h * 0.055,
                                   decoration: BoxDecoration(
-                                    color: const Color(
-                                      0xFF68D5F6,
-                                    ),
-                                    borderRadius:
-                                    BorderRadius.circular(
-                                      10,
-                                    ),
+                                    color: const Color(0xFF68D5F6),
+                                    borderRadius: BorderRadius.circular(10),
                                   ),
                                 ),
                               );
@@ -398,9 +325,7 @@ class _DamagedStatusScreenState
                           const Align(
                             alignment: Alignment.centerLeft,
                             child: Padding(
-                              padding: EdgeInsets.only(
-                                left: 5,
-                              ),
+                              padding: EdgeInsets.only(left: 5),
                               child: BuggieBackButton(),
                             ),
                           ),
@@ -409,12 +334,8 @@ class _DamagedStatusScreenState
                           const Align(
                             alignment: Alignment.centerRight,
                             child: Padding(
-                              padding: EdgeInsets.only(
-                                right: 5,
-                              ),
-                              child: BuggieMenu(
-                                color: Colors.white,
-                              ),
+                              padding: EdgeInsets.only(right: 5),
+                              child: BuggieMenu(color: Colors.white),
                             ),
                           ),
                         ],
@@ -431,8 +352,7 @@ class _DamagedStatusScreenState
                     child: Container(
                       decoration: BoxDecoration(
                         color: Colors.white,
-                        borderRadius:
-                        BorderRadius.circular(30),
+                        borderRadius: BorderRadius.circular(30),
                         boxShadow: const [
                           BoxShadow(
                             color: Color(0xFFB4B4B4),
@@ -446,17 +366,10 @@ class _DamagedStatusScreenState
                           Expanded(
                             child: Container(
                               alignment: Alignment.centerLeft,
-                              padding: const EdgeInsets.only(
-                                left: 8,
-                              ),
+                              padding: const EdgeInsets.only(left: 8),
                               decoration: BoxDecoration(
-                                color: const Color(
-                                  0xFFE56767,
-                                ),
-                                borderRadius:
-                                BorderRadius.circular(
-                                  30,
-                                ),
+                                color: const Color(0xFFE56767),
+                                borderRadius: BorderRadius.circular(30),
                               ),
                               child: const Text(
                                 '오염도',
@@ -472,9 +385,7 @@ class _DamagedStatusScreenState
                           const SizedBox(width: 5),
 
                           const Padding(
-                            padding: EdgeInsets.only(
-                              right: 10,
-                            ),
+                            padding: EdgeInsets.only(right: 10),
                             child: Text(
                               '100%',
                               style: TextStyle(
