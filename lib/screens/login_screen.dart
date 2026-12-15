@@ -1,4 +1,7 @@
+import '../services/overlay_service.dart';
 import 'package:flutter/material.dart';
+import 'login_form_screen.dart';
+import 'join_form_screen.dart';
 
 class LoginScreen extends StatelessWidget {
   const LoginScreen({super.key});
@@ -106,7 +109,6 @@ class LoginScreen extends StatelessWidget {
 
                 // 애벌레
                 Positioned(
-
                   left: 30,
                   bottom: 150,
                   width: 170,
@@ -115,7 +117,6 @@ class LoginScreen extends StatelessWidget {
                     fit: BoxFit.contain,
                   ),
                 ),
-
 
                 // 왼쪽 아래 잔디와 꽃
                 Positioned(
@@ -154,7 +155,12 @@ class LoginScreen extends StatelessWidget {
                           backgroundColor: Colors.white,
                           textColor: const Color(0xFF239EEB),
                           onTap: () {
-                            // 로그인 화면으로 이동
+                            Navigator.push(
+                              context,
+                              MaterialPageRoute(
+                                builder: (_) => const LoginFormScreen(),
+                              ),
+                            );
                           },
                         ),
                       ),
@@ -165,9 +171,39 @@ class LoginScreen extends StatelessWidget {
                           backgroundColor: const Color(0xFF1CA7F5),
                           textColor: Colors.white,
                           onTap: () {
-                            // 회원가입 화면으로 이동
+                            Navigator.push(
+                              context,
+                              MaterialPageRoute(
+                                builder: (_) => const JoinFormScreen(),
+                              ),
+                            );
                           },
                         ),
+                      ),
+                    ],
+                  ),
+                ),
+                Positioned(
+                  top: 20,
+                  left: 10,
+                  child: Column(
+                    children: [
+                      ElevatedButton(
+                        onPressed: () async {
+                          final permitted =
+                          await OverlayService.requestPermission();
+
+                          if (permitted) {
+                            await OverlayService.show();
+                          }
+                        },
+                        child: const Text('애벌레 띄우기'),
+                      ),
+                      ElevatedButton(
+                        onPressed: () async {
+                          await OverlayService.hide();
+                        },
+                        child: const Text('애벌레 숨기기'),
                       ),
                     ],
                   ),
