@@ -3,6 +3,7 @@ import 'package:flutter/foundation.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:google_sign_in/google_sign_in.dart'; // 추가
 
 import 'firebase_options.dart';
 import 'data/fruit_catalog.dart';
@@ -44,6 +45,9 @@ Future<void> main() async {
   await Firebase.initializeApp(
     options: DefaultFirebaseOptions.currentPlatform,
   );
+
+  // Google Sign-In 7.x 초기화 (추가)
+  await GoogleSignIn.instance.initialize();
 
   runApp(const BuggieApp());
 }

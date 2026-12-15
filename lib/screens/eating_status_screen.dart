@@ -39,7 +39,7 @@ class EatingStatusScreen extends StatefulWidget {
 }
 
 class _EatingStatusScreenState extends State<EatingStatusScreen> {
-  static const int bugIntervalSeconds = 30; // 타이머 종료 후 5분마다 1마리
+  static const int bugIntervalSeconds = 300; // 타이머 종료 후 5분마다 1마리
 
   final FirebaseService _firebaseService = FirebaseService();
 
