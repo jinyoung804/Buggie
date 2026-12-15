@@ -35,11 +35,12 @@ class _LoginFormScreenState extends State<LoginFormScreen> {
         password: _passwordController.text.trim(),
       );
 
-      // 로그인 성공 시 main.dart에서 로그인 상태 감지
+      // 로그인 성공 후 저장된 상태 복구
       if (mounted) {
-        Navigator.popUntil(
+        Navigator.pushNamedAndRemoveUntil(
           context,
-              (route) => route.isFirst,
+          '/session',
+              (route) => false,
         );
       }
     } on FirebaseAuthException catch (e) {
@@ -53,6 +54,8 @@ class _LoginFormScreenState extends State<LoginFormScreen> {
         message = '로그인 시도가 너무 많습니다. 잠시 후 다시 시도해주세요.';
       } else if (e.code == 'network-request-failed') {
         message = '인터넷 연결을 확인해주세요.';
+      } else if (e.code == 'invalid-email') {
+        message = '올바른 이메일 형식이 아닙니다.';
       }
 
       _showMessage(message);
@@ -65,6 +68,7 @@ class _LoginFormScreenState extends State<LoginFormScreen> {
     }
   }
 
+  // 오류 메시지 표시
   void _showMessage(String message) {
     if (!mounted) return;
 
@@ -106,7 +110,7 @@ class _LoginFormScreenState extends State<LoginFormScreen> {
 
             const SizedBox(height: 18),
 
-            // 이메일
+            // 이메일 입력
             AuthInput(
               controller: _emailController,
               hintText: 'e-mail',
@@ -128,7 +132,7 @@ class _LoginFormScreenState extends State<LoginFormScreen> {
 
             const SizedBox(height: 14),
 
-            // 비밀번호
+            // 비밀번호 입력
             AuthInput(
               controller: _passwordController,
               hintText: 'password',
