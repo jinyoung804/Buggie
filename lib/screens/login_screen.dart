@@ -48,6 +48,17 @@ class LoginScreen extends StatelessWidget {
     );
   }
 
+  // 예린이 구글 로그인 기능 연결 예정
+  void _handleGoogleLogin(BuildContext context) {
+    // TODO: Firebase Google 로그인 연동
+
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        content: Text('구글 로그인 기능 준비 중입니다.'),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final w = MediaQuery.sizeOf(context).width;
@@ -57,20 +68,20 @@ class LoginScreen extends StatelessWidget {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          // 파란색 BUGGIE 로고
+          // BUGGIE 로고
           GestureDetector(
             onLongPress: kDebugMode
                 ? () => _showOverlayTest(context)
                 : null,
             child: Image.asset(
               'assets/images/login_logo.png',
-              width: w * 0.46,
+              width: w * 0.42,
               fit: BoxFit.contain,
               filterQuality: FilterQuality.high,
             ),
           ),
 
-          const SizedBox(height: 24),
+          const SizedBox(height: 60),
 
           // 회원가입 버튼
           AuthButton(
@@ -101,6 +112,62 @@ class LoginScreen extends StatelessWidget {
                 ),
               );
             },
+          ),
+
+          const SizedBox(height: 14),
+
+          // 구글 로그인 버튼
+          Container(
+            width: double.infinity,
+            height: 60,
+            padding: const EdgeInsets.only(bottom: 6),
+            decoration: BoxDecoration(
+              color: const Color(0xFFB5DDF3),
+              borderRadius: BorderRadius.circular(16),
+            ),
+            child: Material(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(16),
+              child: InkWell(
+                borderRadius: BorderRadius.circular(16),
+
+                // 구글 로그인 기능 연결 위치
+                onTap: () => _handleGoogleLogin(context),
+
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 20,
+                  ),
+                  child: Row(
+                    children: [
+                      Image.asset(
+                        'assets/images/google_logo.png',
+                        width: 24,
+                        height: 24,
+                        fit: BoxFit.contain,
+                        filterQuality: FilterQuality.high,
+                      ),
+
+                      const SizedBox(width: 12),
+
+                      const Expanded(
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Text(
+                            'Continue with Google',
+                            style: TextStyle(
+                              color: Color(0xFF444444),
+                              fontSize: 17,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
           ),
         ],
       ),

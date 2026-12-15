@@ -10,7 +10,8 @@ class JoinFormScreen extends StatefulWidget {
   const JoinFormScreen({super.key});
 
   @override
-  State<JoinFormScreen> createState() => _JoinFormScreenState();
+  State<JoinFormScreen> createState() =>
+      _JoinFormScreenState();
 }
 
 class _JoinFormScreenState extends State<JoinFormScreen> {
@@ -18,7 +19,8 @@ class _JoinFormScreenState extends State<JoinFormScreen> {
 
   final _emailController = TextEditingController();
   final _passwordController = TextEditingController();
-  final _confirmPasswordController = TextEditingController();
+  final _confirmPasswordController =
+  TextEditingController();
 
   bool _isLoading = false;
 
@@ -36,7 +38,7 @@ class _JoinFormScreenState extends State<JoinFormScreen> {
     setState(() => _isLoading = true);
 
     try {
-      // Firebase Auth 계정 생성
+      // 1. Firebase 계정 생성
       final credential = await FirebaseAuth.instance
           .createUserWithEmailAndPassword(
         email: email,
@@ -46,41 +48,48 @@ class _JoinFormScreenState extends State<JoinFormScreen> {
 
       final uid = credential.user!.uid;
 
-      // 회원별 초기 데이터 저장
-      await FirebaseFirestore.instance
+      // 2. 회원별 초기 데이터 저장
+      final userRef = FirebaseFirestore.instance
           .collection('users')
-          .doc(uid)
-          .set({
+          .doc(uid);
+
+      final batch = FirebaseFirestore.instance.batch();
+
+      batch.set(userRef, {
         'email': email,
         'selectedFruit': 'apple',
         'pollutionRate': 0,
         'createdAt': FieldValue.serverTimestamp(),
         'updatedAt': FieldValue.serverTimestamp(),
-      }).timeout(const Duration(seconds: 10));
+      });
 
-      // 회원별 초기 과일 데이터 저장
-      await FirebaseFirestore.instance
-          .collection('users')
-          .doc(uid)
-          .collection('fruitData')
-          .doc('current')
-          .set({
-        'fruitId': 'blueberry',
-        'limitMinutes': 30,
-        'startTime': null,
-        'pausedAt': null,
-        'totalPausedSeconds': 0,
-        'isTimerRunning': false,
-        'fruitState': 'healthy',
-        'damageProgress': 0.0,
-        'updatedAt': FieldValue.serverTimestamp(),
-      }).timeout(const Duration(seconds: 10));
+      // 3. 회원별 초기 과일 데이터 저장
+      batch.set(
+        userRef.collection('fruitData').doc('current'),
+        {
+          'fruitId': 'blueberry',
+          'limitMinutes': 30,
+          'startTime': null,
+          'pausedAt': null,
+          'totalPausedSeconds': 0,
+          'isTimerRunning': false,
+          'fruitState': 'healthy',
+          'damageProgress': 0.0,
+          'updatedAt': FieldValue.serverTimestamp(),
+        },
+      );
 
-      // 회원가입 성공
+      // 두 문서를 함께 저장
+      await batch.commit().timeout(
+        const Duration(seconds: 10),
+      );
+
+      // 4. 회원가입 성공 후 과일 선택 화면으로 이동
       if (mounted) {
-        Navigator.popUntil(
+        Navigator.pushNamedAndRemoveUntil(
           context,
-              (route) => route.isFirst,
+          '/session',
+              (route) => false,
         );
       }
     } on TimeoutException {
@@ -114,6 +123,7 @@ class _JoinFormScreenState extends State<JoinFormScreen> {
     }
   }
 
+  // 오류 메시지 표시
   void _showMessage(String message) {
     if (!mounted) return;
 
@@ -156,7 +166,7 @@ class _JoinFormScreenState extends State<JoinFormScreen> {
 
             const SizedBox(height: 18),
 
-            // 이메일
+            // 이메일 입력
             AuthInput(
               controller: _emailController,
               hintText: 'e-mail',
@@ -178,7 +188,7 @@ class _JoinFormScreenState extends State<JoinFormScreen> {
 
             const SizedBox(height: 14),
 
-            // 비밀번호
+            // 비밀번호 입력
             AuthInput(
               controller: _passwordController,
               hintText: 'password',
