@@ -32,7 +32,7 @@ class FruitStatusScreen extends StatefulWidget {
 class _FruitStatusScreenState extends State<FruitStatusScreen> {
   static const double designWidth = 402;
   static const double designHeight = 850;
-  static const int bugIntervalSeconds = 300; // 타이머 종료 후 5분마다 1마리
+  static const int bugIntervalSeconds = 20; // 타이머 종료 후 5분마다 1마리
 
   Timer? _timer;
 
@@ -66,8 +66,12 @@ class _FruitStatusScreenState extends State<FruitStatusScreen> {
 
   // 사용 시간에 따른 애벌레 개수 갱신 (타이머 종료 후 5분 경과 시 1마리, 이후 5분마다 1마리)
   Future<void> _updateUsageTime() async {
+
     if (widget.initialUsedMilliseconds == null ||
         widget.limitSeconds == null) {
+      debugPrint(
+        '[BUGGIE] null이라 중단됨: initMs=${widget.initialUsedMilliseconds}, limitSec=${widget.limitSeconds}',
+      );
       return;
     }
 
@@ -97,6 +101,9 @@ class _FruitStatusScreenState extends State<FruitStatusScreen> {
 
       // 현재 Android 오버레이는 최대 6마리
       bugCount = bugCount.clamp(0, 6);
+      debugPrint(
+        '[BUGGIE] usageTime=$usageTime, totalSec=$totalSeconds, limitSec=${widget.limitSeconds}, bugCount=$bugCount',
+      );
 
       // 애벌레 개수가 바뀌었을 때만 Android에 전달
       if (bugCount != _lastBugCount) {

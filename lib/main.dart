@@ -283,9 +283,22 @@ class _RestoreSessionScreenState
           // 1단계 : 건강한 과일
             case 'healthy':
             default:
+              final int fallbackLimitSeconds =
+                  (data['limitSeconds'] as num?)?.toInt() ??
+                      (((data['limitMinutes'] as num?)?.toInt() ??
+                          savedFruit.limitMinutes) *
+                          60);
+              final int fallbackUsedMs =
+                  (data['usedMilliseconds'] as num?)?.toInt() ??
+                      (fallbackLimitSeconds * 1000);
+
               return FruitStatusScreen(
                 fruit: savedFruit,
+                initialUsedMilliseconds: fallbackUsedMs,
+                limitSeconds: fallbackLimitSeconds,
               );
+
+
           }
         }
 

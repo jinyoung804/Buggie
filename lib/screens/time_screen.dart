@@ -23,7 +23,7 @@ class TimerScreen extends StatefulWidget {
 
 class _TimerScreenState extends State<TimerScreen> {
   // 개발용 테스트 설정
-  static const bool useTestTimer = false;
+  static const bool useTestTimer = true;
   static const int testTimerSeconds = 30;
 
   final FirebaseService _firebaseService = FirebaseService();
