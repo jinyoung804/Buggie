@@ -7,9 +7,11 @@ import 'package:flutter/services.dart';
 
 import '../models/fruit.dart';
 import '../fruits/fruit_config_map.dart';
+import '../services/fruit_service.dart';
 import '../services/usage_service.dart';
 import '../services/overlay_service.dart';
 import 'damaged_status_screen.dart';
+import 'eating_status_screen.dart';
 
 class FruitStatusScreen extends StatefulWidget {
   final Fruit fruit;
@@ -34,6 +36,8 @@ class _FruitStatusScreenState extends State<FruitStatusScreen> {
   static const double designHeight = 850;
   static const int bugIntervalSeconds = 20; // 타이머 종료 후 5분마다 1마리
 
+  final FirebaseService _firebaseService = FirebaseService();
+
   Timer? _timer;
 
   late int _usageStartTime;
@@ -42,6 +46,7 @@ class _FruitStatusScreenState extends State<FruitStatusScreen> {
   int _lastBugCount = 0;
 
   bool _isLoading = false;
+  bool _hasNavigated = false;
 
   @override
   void initState() {
@@ -64,7 +69,7 @@ class _FruitStatusScreenState extends State<FruitStatusScreen> {
     );
   }
 
-  // 사용 시간에 따른 애벌레 개수 갱신 (타이머 종료 후 5분 경과 시 1마리, 이후 5분마다 1마리)
+  // 사용 시간에 따른 애벌레 개수 갱신 및 오염도 1% 이상 시 2단계(EatingStatusScreen) 전환
   Future<void> _updateUsageTime() async {
 
     if (widget.initialUsedMilliseconds == null ||
@@ -75,7 +80,7 @@ class _FruitStatusScreenState extends State<FruitStatusScreen> {
       return;
     }
 
-    if (_isLoading) return;
+    if (_isLoading || _hasNavigated) return;
 
     _isLoading = true;
 
@@ -83,7 +88,7 @@ class _FruitStatusScreenState extends State<FruitStatusScreen> {
       final usageTime =
       await UsageService.getUsageTimeSince(_usageStartTime);
 
-      if (!mounted || usageTime == null) return;
+      if (!mounted || usageTime == null || _hasNavigated) return;
 
       final totalMilliseconds =
           widget.initialUsedMilliseconds! + usageTime;
@@ -114,6 +119,54 @@ class _FruitStatusScreenState extends State<FruitStatusScreen> {
         } else {
           await OverlayService.hide();
         }
+      }
+
+      // 진영 기준 오염도 계산
+      final status = _firebaseService.calculateFruitStatus(
+        totalElapsedSeconds: totalSeconds,
+        limitSeconds: widget.limitSeconds!,
+      );
+
+      final int pollution = status['pollution'] as int;
+      final String stateName = status['stateName'] as String;
+      final double damageProgress = status['damageProgress'] as double;
+
+      // 오염도가 1% 이상이 되면 DB 갱신 후 2단계(또는 3단계) 화면으로 자동 전환
+      if (pollution >= 1 && mounted && !_hasNavigated) {
+        _hasNavigated = true;
+        _timer?.cancel();
+
+        await _firebaseService.updateFruitState(
+          fruitState: stateName,
+          damageProgress: damageProgress,
+        );
+
+        if (!mounted) return;
+
+        if (stateName == 'damaged') {
+          Navigator.pushReplacement(
+            context,
+            MaterialPageRoute(
+              builder: (context) => DamagedStatusScreen(
+                fruit: widget.fruit,
+              ),
+            ),
+          );
+          return;
+        }
+
+        Navigator.pushReplacement(
+          context,
+          MaterialPageRoute(
+            builder: (context) => EatingStatusScreen(
+              fruit: widget.fruit,
+              pollution: pollution,
+              initialUsedMilliseconds: totalMilliseconds,
+              limitSeconds: widget.limitSeconds,
+              initialBugCount: _lastBugCount,
+            ),
+          ),
+        );
       }
     } catch (e) {
       debugPrint('애벌레 업데이트 오류: $e');

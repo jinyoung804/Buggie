@@ -271,7 +271,6 @@ class _TimerScreenState extends State<TimerScreen> {
         ),
       ),
     );
-
   }
 
   // 일시정지 및 재시작
