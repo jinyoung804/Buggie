@@ -22,7 +22,7 @@ class TimerScreen extends StatefulWidget {
 
 class _TimerScreenState extends State<TimerScreen> {
   // 개발용 테스트 설정
-  static const bool useTestTimer = true;
+  static const bool useTestTimer = false;
   static const int testTimerSeconds = 30;
 
   final FirebaseService _firebaseService = FirebaseService();
@@ -421,7 +421,9 @@ class _TimerScreenState extends State<TimerScreen> {
     try {
       final actualSeconds = _totalUsedMilliseconds ~/ 1000;
 
-      final isSuccess = actualSeconds <= totalDurationSeconds;
+      final isSuccess =
+          actualSeconds <
+          totalDurationSeconds + FirebaseService.damageLimitSeconds;
 
       final effectiveLimitMinutes = (totalDurationSeconds / 60).ceil();
 
@@ -841,18 +843,7 @@ class _TimerScreenState extends State<TimerScreen> {
                 ),
               ),
             ),
-          if (useTestTimer)
-            const Padding(
-              padding: EdgeInsets.only(top: 4),
-              child: Text(
-                'TEST MODE',
-                style: TextStyle(
-                  color: Colors.redAccent,
-                  fontSize: 11,
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-            ),
+
         ],
       ),
     );

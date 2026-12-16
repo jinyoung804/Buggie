@@ -5,14 +5,15 @@ const List<Fruit> fruitCatalog = [
     id: 'watermelon',
     name: '수박',
     imagePath: 'assets/images/watermelon.png',
-    limitMinutes: 180,
+    limitMinutes: 240,
     damageDurationMinutes: 30,
   ),
+
   Fruit(
     id: 'grape',
     name: '포도',
     imagePath: 'assets/images/grape.png',
-    limitMinutes: 240,
+    limitMinutes: 180,
     damageDurationMinutes: 30,
   ),
   Fruit(
@@ -54,7 +55,7 @@ const List<Fruit> fruitCatalog = [
     id: 'blueberry',
     name: '블루베리',
     imagePath: 'assets/images/blueberry.png',
-    limitMinutes: 1,
+    limitMinutes: 30,
     damageDurationMinutes: 30,
   ),
 ];

@@ -8,7 +8,7 @@ class FirebaseService {
   final FirebaseFirestore _firestore = FirebaseFirestore.instance;
 
   // true: 테스트용, false: 실제 서비스용
-  static const bool isTestMode = true;
+  static const bool isTestMode = false;
 
   // 테스트 20초, 실제 서비스 5분
   static const int bugIntervalSeconds = isTestMode ? 20 : 300;
@@ -108,6 +108,7 @@ class FirebaseService {
 
       final data = <String, dynamic>{
         'startTime': FieldValue.serverTimestamp(),
+        'activeMissionId': FieldValue.delete(),
         'pausedAt': null,
         'totalPausedSeconds': 0,
         'isTimerRunning': true,
@@ -215,6 +216,79 @@ class FirebaseService {
       if (docRef == null) return false;
 
       final clampedProgress = damageProgress.clamp(0.0, 1.0).toDouble();
+
+      // 오염도 100% 도달 시 기존 미션 실패 처리
+      if (fruitState == 'damaged' && clampedProgress >= 1.0) {
+        final missions = _missionsCollection();
+
+        if (missions == null ||
+            usedMilliseconds == null ||
+            limitSeconds == null ||
+            limitSeconds <= 0) {
+          return false;
+        }
+
+        final actualSeconds = usedMilliseconds ~/ 1000;
+
+        if (actualSeconds < limitSeconds + damageLimitSeconds) {
+          return false;
+        }
+
+        return await _firestore.runTransaction<bool>((transaction) async {
+          final snapshot = await transaction.get(docRef);
+          final data = snapshot.data();
+
+          if (data == null) return false;
+
+          final missionId = data['activeMissionId'];
+
+          if (missionId is! String || missionId.isEmpty) {
+            debugPrint('미션 ID를 찾을 수 없습니다.');
+            return false;
+          }
+
+          final missionRef = missions.doc(missionId);
+          final missionSnapshot = await transaction.get(missionRef);
+          final mission = missionSnapshot.data();
+
+          if (mission == null ||
+              mission['fruitId'] != data['fruitId'] ||
+              mission['limitSeconds'] != limitSeconds ||
+              data['isTimerRunning'] == true) {
+            return false;
+          }
+
+          // 이미 실패 처리가 완료된 경우 중복 저장 방지
+          if (mission['isSuccess'] == false &&
+              mission['damageProgress'] == 1.0 &&
+              data['fruitState'] == 'damaged') {
+            return true;
+          }
+
+          // 기존 미션 기록 수정
+          transaction.update(missionRef, {
+            'isSuccess': false,
+            'actualSeconds': actualSeconds,
+            'damageProgress': 1.0,
+            'pollution': 100,
+            'fruitState': 'damaged',
+            'endTime': FieldValue.serverTimestamp(),
+          });
+
+          // 현재 과일 상태 및 타이머 종료
+          transaction.update(docRef, {
+            'fruitState': 'damaged',
+            'damageProgress': 1.0,
+            'usedMilliseconds': usedMilliseconds,
+            'limitSeconds': limitSeconds,
+            'isTimerRunning': false,
+            'pausedAt': null,
+            'updatedAt': FieldValue.serverTimestamp(),
+          });
+
+          return true;
+        });
+      }
 
       await docRef.set({
         'fruitState': fruitState,
@@ -379,6 +453,7 @@ class FirebaseService {
         );
 
         batch.set(currentRef, {
+          'activeMissionId': missionId,
           'isTimerRunning': false,
           'pausedAt': null,
           'missionName': missionName,
