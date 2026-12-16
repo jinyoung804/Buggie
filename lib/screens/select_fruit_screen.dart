@@ -180,7 +180,129 @@ class _SelectFruitScreenState extends State<SelectFruitScreen> {
                               ),
                             ),
                           ),
+// 과일별 제한 시간 정보 버튼
+                          Positioned(
+                            top: 2,
+                            right: 2,
+                            child: IconButton(
+                              tooltip: '제한 시간 안내',
+                              icon: const Icon(
+                                Icons.info,
+                                color: Color(0xFFB5B5B5),
+                                size: 22,
+                              ),
+                              onPressed: () {
+                                showDialog<void>(
+                                  context: context,
+                                  builder: (dialogContext) {
+                                    return AlertDialog(
+                                      backgroundColor: Colors.white,
+                                      surfaceTintColor: Colors.transparent,
 
+                                      shape: RoundedRectangleBorder(
+                                        borderRadius: BorderRadius.circular(24),
+                                      ),
+
+                                      contentPadding: const EdgeInsets.fromLTRB(
+                                        24, 28, 24, 20,
+                                      ),
+
+                                      content: Column(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          // 과일 이미지
+                                          Image.asset(
+                                            fruit.imagePath,
+                                            width: 100,
+                                            height: 100,
+                                            fit: BoxFit.contain,
+                                          ),
+
+                                          const SizedBox(height: 16),
+
+                                          // 과일 이름
+                                          Text(
+                                            fruit.name,
+                                            style: const TextStyle(
+                                              fontSize: 23,
+                                              fontWeight: FontWeight.w900,
+                                              color: Color(0xFF29AEEF),
+                                            ),
+                                          ),
+
+                                          const SizedBox(height: 12),
+
+                                          // 제한 시간
+                                          Container(
+                                            width: double.infinity,
+                                            padding: const EdgeInsets.symmetric(
+                                              vertical: 12,
+                                            ),
+                                            decoration: BoxDecoration(
+                                              color: const Color(0xFFD9F1FF),
+                                              borderRadius: BorderRadius.circular(14),
+                                            ),
+                                            child: Text(
+                                              '제한 시간 ${fruit.limitMinutes}분',
+                                              textAlign: TextAlign.center,
+                                              style: const TextStyle(
+                                                fontSize: 18,
+                                                fontWeight: FontWeight.w800,
+                                                color: Color(0xFF29AEEF),
+                                              ),
+                                            ),
+                                          ),
+
+                                          const SizedBox(height: 16),
+
+                                          const Text(
+                                            '제한 시간을 초과하면\n'
+                                                '애벌레가 나타나기 시작해요.',
+                                            textAlign: TextAlign.center,
+                                            style: TextStyle(
+                                              fontSize: 15,
+                                              height: 1.5,
+                                              color: Color(0xFF555555),
+                                            ),
+                                          ),
+
+                                          const SizedBox(height: 22),
+
+                                          // 확인 버튼
+                                          SizedBox(
+                                            width: double.infinity,
+                                            height: 48,
+                                            child: ElevatedButton(
+                                              onPressed: () {
+                                                Navigator.pop(dialogContext);
+                                              },
+                                              style: ElevatedButton.styleFrom(
+                                                backgroundColor:
+                                                const Color(0xFF2EACFF),
+                                                foregroundColor: Colors.white,
+                                                elevation: 0,
+                                                shape: RoundedRectangleBorder(
+                                                  borderRadius:
+                                                  BorderRadius.circular(14),
+                                                ),
+                                              ),
+                                              child: const Text(
+                                                '확인',
+                                                style: TextStyle(
+                                                  fontSize: 17,
+                                                  fontWeight: FontWeight.w800,
+                                                ),
+                                              ),
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    );
+                                  },
+                                );
+                              },
+                            ),
+                          ),
                           // 선택된 과일 카드 테두리
                           if (isSelected)
                             Positioned(
