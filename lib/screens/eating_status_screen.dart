@@ -32,14 +32,11 @@ class EatingStatusScreen extends StatefulWidget {
   static const String path = 'assets/images/status';
 
   @override
-  State<EatingStatusScreen> createState() =>
-      _EatingStatusScreenState();
+  State<EatingStatusScreen> createState() => _EatingStatusScreenState();
 }
 
-class _EatingStatusScreenState
-    extends State<EatingStatusScreen> {
-  final FirebaseService _firebaseService =
-  FirebaseService();
+class _EatingStatusScreenState extends State<EatingStatusScreen> {
+  final FirebaseService _firebaseService = FirebaseService();
 
   Timer? _timer;
 
@@ -58,16 +55,13 @@ class _EatingStatusScreenState
   void initState() {
     super.initState();
 
-    _currentPollution =
-        widget.pollution.clamp(0, 100).toInt();
+    _currentPollution = widget.pollution.clamp(0, 100).toInt();
 
     _lastBugCount = widget.initialBugCount;
 
-    _usageStartTime =
-        DateTime.now().millisecondsSinceEpoch;
+    _usageStartTime = DateTime.now().millisecondsSinceEpoch;
 
-    _effectiveInitialUsedMs =
-        widget.initialUsedMilliseconds;
+    _effectiveInitialUsedMs = widget.initialUsedMilliseconds;
 
     _effectiveLimitSeconds = widget.limitSeconds;
 
@@ -76,8 +70,7 @@ class _EatingStatusScreenState
 
   // 사용 시간 및 기존 데이터 복구
   Future<void> _initTracking() async {
-    if (_effectiveInitialUsedMs != null &&
-        _effectiveLimitSeconds != null) {
+    if (_effectiveInitialUsedMs != null && _effectiveLimitSeconds != null) {
       _startRealtimeTimer();
       return;
     }
@@ -89,30 +82,27 @@ class _EatingStatusScreenState
     if (data['fruitId'] != widget.fruit.id) return;
 
     final int limitMinutes =
-        (data['limitMinutes'] as num?)?.toInt() ??
-            widget.fruit.limitMinutes;
+        (data['limitMinutes'] as num?)?.toInt() ?? widget.fruit.limitMinutes;
 
     final int limitSec =
-        (data['limitSeconds'] as num?)?.toInt() ??
-            limitMinutes * 60;
+        (data['limitSeconds'] as num?)?.toInt() ?? limitMinutes * 60;
 
     if (limitSec <= 0) return;
 
     final int recoveredTotalUsedMs =
         (data['usedMilliseconds'] as num?)?.toInt() ??
-            (limitSec +
+        (limitSec +
                 ((_currentPollution / 100.0) *
-                    FirebaseService.damageLimitSeconds)
+                        FirebaseService.damageLimitSeconds)
                     .round()) *
-                1000;
+            1000;
 
     setState(() {
       _effectiveLimitSeconds = limitSec;
 
       _effectiveInitialUsedMs = recoveredTotalUsedMs;
 
-      _usageStartTime =
-          DateTime.now().millisecondsSinceEpoch;
+      _usageStartTime = DateTime.now().millisecondsSinceEpoch;
     });
 
     _startRealtimeTimer();
@@ -124,12 +114,9 @@ class _EatingStatusScreenState
 
     _updatePollutionAndBugs();
 
-    _timer = Timer.periodic(
-      const Duration(seconds: 1),
-          (_) {
-        _updatePollutionAndBugs();
-      },
-    );
+    _timer = Timer.periodic(const Duration(seconds: 1), (_) {
+      _updatePollutionAndBugs();
+    });
   }
 
   // 오염도 및 애벌레 수 갱신
@@ -146,50 +133,38 @@ class _EatingStatusScreenState
     _isLoading = true;
 
     try {
-      final usageTime =
-      await UsageService.getUsageTimeSince(
-        _usageStartTime,
-      );
+      final usageTime = await UsageService.getUsageTimeSince(_usageStartTime);
 
-      if (!mounted ||
-          usageTime == null ||
-          _hasNavigatedToDamaged) {
+      if (!mounted || usageTime == null || _hasNavigatedToDamaged) {
         return;
       }
 
-      final totalMilliseconds =
-          _effectiveInitialUsedMs! + usageTime;
+      final totalMilliseconds = _effectiveInitialUsedMs! + usageTime;
 
-      final totalSeconds =
-          totalMilliseconds ~/ 1000;
+      final totalSeconds = totalMilliseconds ~/ 1000;
 
-      final limitSeconds =
-      _effectiveLimitSeconds!;
+      final limitSeconds = _effectiveLimitSeconds!;
 
-      final status =
-      _firebaseService.calculateFruitStatus(
+      final status = _firebaseService.calculateFruitStatus(
         totalElapsedSeconds: totalSeconds,
         limitSeconds: limitSeconds,
       );
 
-      final int bugCount =
-      status['bugCount'] as int;
+      final int bugCount = status['bugCount'] as int;
 
-      final int nextPollution =
-      status['pollution'] as int;
+      final int nextPollution = status['pollution'] as int;
 
-      final String stateName =
-      status['stateName'] as String;
+      final String stateName = status['stateName'] as String;
 
-      final double damageProgress =
-      (status['damageProgress'] as num).toDouble();
+      final double damageProgress = (status['damageProgress'] as num)
+          .toDouble();
 
       debugPrint(
         '[BUGGIE 2단계] '
-            'totalSec=$totalSeconds, '
-            'limitSec=$limitSeconds, '
-            'pollution=$nextPollution, '
-            'bugCount=$bugCount',
+        'totalSec=$totalSeconds, '
+        'limitSec=$limitSeconds, '
+        'pollution=$nextPollution, '
+        'bugCount=$bugCount',
       );
 
       // 애벌레 오버레이 표시 및 제거
@@ -199,9 +174,7 @@ class _EatingStatusScreenState
         _lastBugCount = 0;
       } else if (bugCount != _lastBugCount) {
         if (bugCount > 0) {
-          await OverlayService.showWithBugCount(
-            bugCount,
-          );
+          await OverlayService.showWithBugCount(bugCount);
         } else {
           await OverlayService.hide();
         }
@@ -219,49 +192,42 @@ class _EatingStatusScreenState
       }
 
       // Firebase 상태 저장
-      if (_lastSavedPollution != nextPollution ||
-          stateName == 'damaged') {
-        _lastSavedPollution = nextPollution;
-
-        unawaited(
-          _firebaseService.updateFruitState(
-            fruitState: stateName,
-            damageProgress: damageProgress,
-            usedMilliseconds: totalMilliseconds,
-            limitSeconds: limitSeconds,
-          ).then<void>((_) {}),
+      if (_lastSavedPollution != nextPollution) {
+        final saved = await _firebaseService.updateFruitState(
+          fruitState: stateName,
+          damageProgress: damageProgress,
+          usedMilliseconds: totalMilliseconds,
+          limitSeconds: limitSeconds,
         );
+
+        if (!mounted) return;
+
+        if (!saved) {
+          debugPrint('과일 상태 및 미션 기록 저장 실패');
+          return;
+        }
+
+        _lastSavedPollution = nextPollution;
       }
 
-      // 오염 완료 시 3단계 이동
+      // 오염도 100% 및 실패 기록 저장 완료
       if (stateName == 'damaged') {
         if (ModalRoute.of(context)?.isCurrent != true) {
           return;
         }
 
         _hasNavigatedToDamaged = true;
-
         _timer?.cancel();
-
-        unawaited(
-          _firebaseService
-              .stopTimer()
-              .then<void>((_) {}),
-        );
 
         Navigator.pushReplacement(
           context,
           MaterialPageRoute(
-            builder: (_) => DamagedStatusScreen(
-              fruit: widget.fruit,
-            ),
+            builder: (_) => DamagedStatusScreen(fruit: widget.fruit),
           ),
         );
       }
     } catch (e) {
-      debugPrint(
-        '[EatingStatusScreen] 실시간 오염도 갱신 오류: $e',
-      );
+      debugPrint('[EatingStatusScreen] 실시간 오염도 갱신 오류: $e');
     } finally {
       _isLoading = false;
     }
@@ -275,11 +241,9 @@ class _EatingStatusScreenState
 
   @override
   Widget build(BuildContext context) {
-    final double targetPollution =
-    _currentPollution.clamp(0, 100).toDouble();
+    final double targetPollution = _currentPollution.clamp(0, 100).toDouble();
 
-    final isBlueberry =
-        widget.fruit.id == 'blueberry';
+    final isBlueberry = widget.fruit.id == 'blueberry';
 
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: const SystemUiOverlayStyle(
@@ -287,14 +251,11 @@ class _EatingStatusScreenState
         statusBarIconBrightness: Brightness.dark,
         statusBarBrightness: Brightness.light,
 
-        systemNavigationBarColor:
-        Color(0xFFFFE39A),
+        systemNavigationBarColor: Color(0xFFFFE39A),
 
-        systemNavigationBarDividerColor:
-        Color(0xFFFFE39A),
+        systemNavigationBarDividerColor: Color(0xFFFFE39A),
 
-        systemNavigationBarIconBrightness:
-        Brightness.dark,
+        systemNavigationBarIconBrightness: Brightness.dark,
 
         systemNavigationBarContrastEnforced: false,
       ),
@@ -312,12 +273,12 @@ class _EatingStatusScreenState
 
               // 공통 이미지 배치
               Widget image(
-                  String name,
-                  double x,
-                  double y,
-                  double width,
-                  double height,
-                  ) {
+                String name,
+                double x,
+                double y,
+                double width,
+                double height,
+              ) {
                 Widget imageWidget = Image.asset(
                   '${EatingStatusScreen.path}/$name.png',
                   fit: BoxFit.contain,
@@ -367,19 +328,12 @@ class _EatingStatusScreenState
                   end: targetPollution,
                 ),
 
-                duration: const Duration(
-                  milliseconds: 500,
-                ),
+                duration: const Duration(milliseconds: 500),
 
                 curve: Curves.linear,
 
-                builder: (
-                    context,
-                    currentPollution,
-                    child,
-                    ) {
-                  final progress =
-                      currentPollution / 100;
+                builder: (context, currentPollution, child) {
+                  final progress = currentPollution / 100;
 
                   return Stack(
                     clipBehavior: Clip.hardEdge,
@@ -387,9 +341,7 @@ class _EatingStatusScreenState
                     children: [
                       // 하늘 배경
                       const Positioned.fill(
-                        child: ColoredBox(
-                          color: Color(0xFFB4E1FF),
-                        ),
+                        child: ColoredBox(color: Color(0xFFB4E1FF)),
                       ),
 
                       // 초록색 땅
@@ -399,31 +351,17 @@ class _EatingStatusScreenState
                         right: 0,
                         bottom: 0,
 
-                        child: const ColoredBox(
-                          color: Color(0xFF08C94C),
-                        ),
+                        child: const ColoredBox(color: Color(0xFF08C94C)),
                       ),
 
                       // 구름
-                      image(
-                        'eating_left_big_cloud',
-                        -10, 185, 138, 77,
-                      ),
+                      image('eating_left_big_cloud', -10, 185, 138, 77),
 
-                      image(
-                        'eating_left_small_cloud',
-                        90, 150, 80, 43,
-                      ),
+                      image('eating_left_small_cloud', 90, 150, 80, 43),
 
-                      image(
-                        'eating_right_cloud',
-                        290, 145, 130, 77,
-                      ),
+                      image('eating_right_cloud', 290, 145, 130, 77),
 
-                      image(
-                        'eating_right_small_cloud',
-                        250, 252, 110, 60,
-                      ),
+                      image('eating_right_small_cloud', 250, 252, 110, 60),
 
                       // 오염도에 따라 과일 변경
                       Positioned.fill(
@@ -470,8 +408,7 @@ class _EatingStatusScreenState
                         child: Image.asset(
                           '${EatingStatusScreen.path}/healthy_grass.png',
                           fit: BoxFit.fill,
-                          filterQuality:
-                          FilterQuality.high,
+                          filterQuality: FilterQuality.high,
                         ),
                       ),
 
@@ -482,9 +419,7 @@ class _EatingStatusScreenState
                         bottom: 0,
                         height: h * 0.078,
 
-                        child: const ColoredBox(
-                          color: Color(0xFFFFE39A),
-                        ),
+                        child: const ColoredBox(color: Color(0xFFFFE39A)),
                       ),
 
                       // 상단 헤더
@@ -510,34 +445,23 @@ class _EatingStatusScreenState
 
                               // 뒤로가기 버튼
                               const Align(
-                                alignment:
-                                Alignment.centerLeft,
+                                alignment: Alignment.centerLeft,
 
                                 child: Padding(
-                                  padding:
-                                  EdgeInsets.only(
-                                    left: 5,
-                                  ),
+                                  padding: EdgeInsets.only(left: 5),
 
-                                  child:
-                                  BuggieBackButton(),
+                                  child: BuggieBackButton(),
                                 ),
                               ),
 
                               // 햄버거 메뉴
                               const Align(
-                                alignment:
-                                Alignment.centerRight,
+                                alignment: Alignment.centerRight,
 
                                 child: Padding(
-                                  padding:
-                                  EdgeInsets.only(
-                                    right: 5,
-                                  ),
+                                  padding: EdgeInsets.only(right: 5),
 
-                                  child: BuggieMenu(
-                                    color: Colors.white,
-                                  ),
+                                  child: BuggieMenu(color: Colors.white),
                                 ),
                               ),
                             ],
@@ -556,8 +480,7 @@ class _EatingStatusScreenState
                           decoration: BoxDecoration(
                             color: Colors.white,
 
-                            borderRadius:
-                            BorderRadius.circular(30),
+                            borderRadius: BorderRadius.circular(30),
 
                             boxShadow: const [
                               BoxShadow(
@@ -568,15 +491,13 @@ class _EatingStatusScreenState
                           ),
 
                           child: Padding(
-                            padding:
-                            const EdgeInsets.all(4),
+                            padding: const EdgeInsets.all(4),
 
                             child: Row(
                               children: [
                                 Expanded(
                                   child: Stack(
-                                    alignment:
-                                    Alignment.centerLeft,
+                                    alignment: Alignment.centerLeft,
 
                                     children: [
                                       FractionallySizedBox(
@@ -584,35 +505,26 @@ class _EatingStatusScreenState
                                         heightFactor: 1,
 
                                         child: Container(
-                                          decoration:
-                                          BoxDecoration(
-                                            color: const Color(
-                                              0xFFFFD36B,
-                                            ),
+                                          decoration: BoxDecoration(
+                                            color: const Color(0xFFFFD36B),
 
-                                            borderRadius:
-                                            BorderRadius
-                                                .circular(30),
+                                            borderRadius: BorderRadius.circular(
+                                              30,
+                                            ),
                                           ),
                                         ),
                                       ),
 
                                       const Padding(
-                                        padding:
-                                        EdgeInsets.only(
-                                          left: 8,
-                                        ),
+                                        padding: EdgeInsets.only(left: 8),
 
                                         child: Text(
                                           '오염도',
 
                                           style: TextStyle(
                                             fontSize: 12,
-                                            fontWeight:
-                                            FontWeight.bold,
-                                            color: Color(
-                                              0xFF655032,
-                                            ),
+                                            fontWeight: FontWeight.bold,
+                                            color: Color(0xFF655032),
                                           ),
                                         ),
                                       ),
@@ -623,21 +535,15 @@ class _EatingStatusScreenState
                                 const SizedBox(width: 5),
 
                                 Padding(
-                                  padding:
-                                  const EdgeInsets.only(
-                                    right: 10,
-                                  ),
+                                  padding: const EdgeInsets.only(right: 10),
 
                                   child: Text(
                                     '${currentPollution.round()}%',
 
                                     style: const TextStyle(
-                                      fontWeight:
-                                      FontWeight.w900,
+                                      fontWeight: FontWeight.w900,
                                       fontSize: 14,
-                                      color: Color(
-                                        0xFF655032,
-                                      ),
+                                      color: Color(0xFF655032),
                                     ),
                                   ),
                                 ),
